@@ -7,6 +7,7 @@ import { Texture } from 'pixi.js';
 import { renderModel } from '../art/models';
 import type { FurnitureDefinition, Rotation } from '../model/types';
 import { assetUrl } from '../data/assets';
+import { frameParams } from '../art/motion';
 
 export interface SpriteArt {
   texture: Texture;
@@ -43,25 +44,25 @@ export class TextureStore {
   private pending = new Map<string, Promise<SpriteArt | undefined>>();
   private lastUsed = new Map<string, number>();
 
-  key(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number) {
-    return `${def.id}@${def.updatedAt}|${variant ?? ''}|${rot}|${res}`;
+  key(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number, frame = 0) {
+    return `${def.id}@${def.updatedAt}|${variant ?? ''}|${rot}|${res}|${def.animation ? frame : 0}`;
   }
 
-  get(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number): SpriteArt | undefined {
-    const k = this.key(def, variant, rot, res);
+  get(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number, frame = 0): SpriteArt | undefined {
+    const k = this.key(def, variant, rot, res, frame);
     const hit = this.cache.get(k);
     if (hit) this.lastUsed.set(k, performance.now());
     return hit;
   }
 
   /** Ensures the texture exists; resolves when ready (undefined on failure). */
-  load(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number): Promise<SpriteArt | undefined> {
-    const k = this.key(def, variant, rot, res);
+  load(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number, frame = 0): Promise<SpriteArt | undefined> {
+    const k = this.key(def, variant, rot, res, frame);
     const hit = this.cache.get(k);
     if (hit) return Promise.resolve(hit);
     const p = this.pending.get(k);
     if (p) return p;
-    const job = this.create(def, variant, rot, res)
+    const job = this.create(def, variant, rot, res, frame)
       .then((art) => {
         if (art) {
           this.cache.set(k, art);
@@ -78,13 +79,13 @@ export class TextureStore {
     return job;
   }
 
-  private async create(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number): Promise<SpriteArt | undefined> {
+  private async create(def: FurnitureDefinition, variant: string | undefined, rot: Rotation, res: number, frame: number): Promise<SpriteArt | undefined> {
     let src: string;
     let w: number, h: number, ax: number, ay: number;
     let flipX = false;
     let scale = 1;
     if (def.art.kind === 'procedural') {
-      const art = renderModel(def.art.model, variantParams(def, variant), rot);
+      const art = renderModel(def.art.model, frameParams(variantParams(def, variant), def.animation, frame), rot);
       src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art.svg);
       w = art.width; h = art.height; ax = art.anchorX; ay = art.anchorY;
     } else {

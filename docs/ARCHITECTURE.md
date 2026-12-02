@@ -90,6 +90,8 @@ src/
 - 收藏欄縮圖是快取的 SVG data URL，`<img>` 由瀏覽器延遲解碼；家具數量變多時可換成虛擬列表（見 ROADMAP）。
 - 深度排序先以螢幕矩形過濾再做比較，400 件測試 < 數十毫秒（tests/engine.test.ts）。
 - 非同步貼圖完成只觸發「每 frame 一次」的重畫（避免回呼爆量）。
+- 動效影格按定義、版本、配色、方向、解析度與 frame 共用快取；Pixi ticker 換貼圖，不以每一影格重新 render 介面或執行 BSP。四類家具使用 4–8 張影格，外景雲 / 星獨立 Graphics 層約 12.5 fps 更新。
+- 動效尊重 `prefers-reduced-motion`，背景分頁停止計時。拍照以可巢狀、可重複釋放的 `freezeMotion()` 固定時間，載入同一影格的高解析貼圖；成功或失敗都恢復動效、相機、外景與編輯輔助。
 
 ## 自由三維空間（BLOCK STUDIO）
 

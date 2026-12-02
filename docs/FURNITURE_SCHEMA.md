@@ -27,7 +27,8 @@
 | `collisionVolumes?` | `LocalBox[]` | 碰撞體積（局部座標，與美術圖分開）；未指定 = 一個「占地 × 高度」的箱子 |
 | `walkableSurfaces?` | `{ id, rect, z }[]` | **角色**可站立的面（預留）。與 `surfaces`（可擺放家具的面）刻意分開 |
 | `standable?` / `jumpable?` | boolean | 角色可站上 / 可跳上（預留） |
-| `animation?`, `interactionPoints?` | | 預留（STAGE 5+） |
+| `animation?` | `{ frames, fps } \| null` | 共用貼圖影格的輕量循環動效；不影響放置、碰撞或房間存檔 |
+| `interactionPoints?` | | 預留（STAGE 5+） |
 | `createdAt`, `updatedAt` | number | `updatedAt` 參與貼圖快取 key，改了定義就會重畫 |
 
 ### SurfaceDef（承載面）

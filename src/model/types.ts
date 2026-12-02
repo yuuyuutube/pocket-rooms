@@ -88,6 +88,9 @@ export interface VariantDef {
   params: Record<string, string>;
 }
 
+/** Shared sprite frames. Motion changes paint only, never placement or collision. */
+export interface FurnitureAnimation { frames: number; fps: number }
+
 export interface FurnitureDefinition {
   id: string;
   schemaVersion: number;
@@ -122,8 +125,7 @@ export interface FurnitureDefinition {
   /** Reserved for characters: can be stood on / jumped onto. */
   standable?: boolean;
   jumpable?: boolean;
-  /** Reserved for LEVEL 3 / 4. */
-  animation?: null;
+  animation?: FurnitureAnimation | null;
   interactionPoints?: [];
   createdAt: number;
   updatedAt: number;

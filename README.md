@@ -30,6 +30,7 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 - 家具收藏欄：分類、最近使用、最愛、主題系列、搜尋；點一下開始擺放（滑鼠可連續擺放），或直接把家具往上拖進房間（滑鼠與觸控皆可）。
 - NEW 新品專區：顯示本次指定上架的家具與外景；「暖木聖誕小屋」系列包含 12 款設計（禮物盒分方盒 / 長盒，共 13 件家具），聖誕樹與兩種禮物盒各有三種配色。
 - 房間外景：靜謐雪松林、聖誕小鎮、極光雪夜；點選套用，各房間獨立保存，支援復原、重做與 JSON 匯出入。選「純色背景」可收起外景。
+- 輕量動效：壁爐逐格火焰、熱可可蒸氣、聖誕樹燈明滅、水晶球飄雪、外景雲朵移動與星光閃爍。跟隨系統「減少動態效果」設定；分頁在背景時暫停。家具檢視頁保留靜態方向圖，動效可在房間中觀看。
 - 在「我的房間們 → 新房間 → 聖誕小屋」建立已布置的範例房。
 - 擺放、移動、旋轉、複製、刪除、變更顏色；碰撞與邊界檢查；正確的前後遮擋。
 - 桌面 / 櫃面 / 床面 / 牆面層架上的小物堆疊，移動或旋轉家具時上面的物品一起跟著走。
@@ -66,6 +67,12 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 | [docs/FURNITURE_PACK_FORMAT.md](docs/FURNITURE_PACK_FORMAT.md) | 家具素材包與備份格式（STAGE 3/4 規格） |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 長期開發計畫 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 目前進度、已知問題、交接注意事項 |
+
+## GitHub Pages 與網站美術
+
+`.github/workflows/pages.yml` 在推送 `master` 時執行測試、建置、產物驗證並部署 GitHub Pages。正式路徑為 `https://yuuyuutube.github.io/pocket-rooms/`，主頁與 `gallery.html` 都包含在部署中。
+
+favicon 為原創迷你房間；OG 圖是 1200×630 的留白房間插畫，圖上沒有文字。`npm run brand` 從目前的家具幾何重製 OG SVG / PNG、32px 圖示及 180px touch icon；`npm run verify:build` 驗證正式產物的入口、相對路徑及圖片規格。
 
 ## 技術
 

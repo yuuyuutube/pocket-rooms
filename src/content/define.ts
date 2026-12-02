@@ -1,12 +1,12 @@
 import { registerModel, type ModelFn } from '../art/models';
 import { scalePrims } from '../art/iso3d';
 import type {
-  CategoryId, FurnitureDefinition, LocalBox, PlacementMode, PlacementType, Rotation, SurfaceDef, VariantDef, WalkableSurfaceDef,
+  CategoryId, FurnitureAnimation, FurnitureDefinition, LocalBox, PlacementMode, PlacementType, Rotation, SurfaceDef, VariantDef, WalkableSurfaceDef,
 } from '../model/types';
 import { SCHEMA_VERSION } from '../model/types';
 
 /** Built-in definitions use a fixed timestamp so exports stay stable. */
-const BUILT_IN_TIME = Date.UTC(2026, 11, 2, 4);
+const BUILT_IN_TIME = Date.UTC(2026, 11, 2, 5);
 
 export interface BuiltInSpec {
   id: string;
@@ -26,6 +26,7 @@ export interface BuiltInSpec {
   /** First variant is the default. */
   variants?: Array<Omit<VariantDef, 'params'> & { params?: Record<string, string> }>;
   model: ModelFn;
+  animation?: FurnitureAnimation;
   /** Sort and split the actual polygon surfaces at intersecting furniture joints. */
   joinedSurfaces?: boolean;
   /** Uniform art exaggeration (height must already include it). */
@@ -64,7 +65,7 @@ export function builtIn(spec: BuiltInSpec): FurnitureDefinition {
     ...(spec.walkableSurfaces ? { walkableSurfaces: spec.walkableSurfaces } : {}),
     ...(spec.standable !== undefined ? { standable: spec.standable } : {}),
     ...(spec.jumpable !== undefined ? { jumpable: spec.jumpable } : {}),
-    animation: null,
+    animation: spec.animation ?? null,
     interactionPoints: [],
     createdAt: BUILT_IN_TIME,
     updatedAt: BUILT_IN_TIME,

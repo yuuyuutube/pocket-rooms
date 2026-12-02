@@ -13,6 +13,8 @@ function photoScene(fail = false) {
   const frames: Array<{ width: number; exterior: boolean; resolution: number }> = [];
   const scene = {
     world, resolution: 2, editAidsVisible: true, exteriorVisible: true,
+    frozen: false,
+    freezeMotion() { this.frozen = true; return () => { this.frozen = false; }; },
     contentBounds: (include: boolean) => ({ left: 0, top: 0, right: include ? 600 : 300, bottom: 400 }),
     setEditAidsVisible(v: boolean) { this.editAidsVisible = v; },
     setExteriorVisible(v: boolean) { this.exteriorVisible = v; },
@@ -21,6 +23,7 @@ function photoScene(fail = false) {
     app: { renderer: { extract: { canvas: ({ frame, resolution }: { frame: { width: number }; resolution: number }) => {
       expect(world.scale.x).toBe(1); expect(world.x).toBe(0); expect(world.y).toBe(0);
       expect(scene.editAidsVisible).toBe(false);
+      expect(scene.frozen).toBe(true);
       frames.push({ width: frame.width, exterior: scene.exteriorVisible, resolution });
       if (fail) throw new Error('GPU export failed');
       return {};
@@ -39,6 +42,7 @@ describe('photos with room exteriors', () => {
     expect(context.fillRect).toHaveBeenCalledTimes(1);
     expect(context.drawImage).toHaveBeenCalledTimes(2);
     expect(scene.resolution).toBe(2);
+    expect(scene.frozen).toBe(false);
     expect(scene.exteriorVisible).toBe(true);
     expect(scene.editAidsVisible).toBe(true);
     expect([scene.world.x, scene.world.y, scene.world.scale.x]).toEqual([27, 42, 0.8]);
@@ -49,6 +53,7 @@ describe('photos with room exteriors', () => {
     scene.exteriorVisible = false;
     await expect(capturePhoto(scene as unknown as RoomScene, { scale: 4, crop: 'auto', background: null })).rejects.toThrow('GPU export failed');
     expect(scene.exteriorVisible).toBe(false);
+    expect(scene.frozen).toBe(false);
     expect(scene.editAidsVisible).toBe(true);
     expect(scene.resolution).toBe(2);
     expect([scene.world.x, scene.world.y, scene.world.scale.x]).toEqual([27, 42, 0.8]);

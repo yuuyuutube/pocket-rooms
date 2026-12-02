@@ -1,7 +1,8 @@
 /** Warm Woodland Christmas: original unoutlined, chibi-scale furniture. */
-import { box, circ3, curvedFront, ellipsoid, frontRect, ngon, prism, prismY, rbox, roundRect, topRect, type Decal, type P2, type P3, type Prim } from '../../../art/iso3d';
+import { box, circ3, curvedFront, ellipsoid, flat, frontRect, ngon, prism, prismY, rbox, roundRect, topRect, type Decal, type P2, type P3, type Prim } from '../../../art/iso3d';
 import { lighten, shade } from '../../../art/color';
 import { builtIn, surface } from '../../define';
+import { plaidFabric } from '../../../art/patterns';
 
 const S = 'warm-christmas';
 const C = { red: '#c84d58', green: '#387c64', pine: '#397c62', cream: '#fff0d7', snow: '#faf8ee', gold: '#e9ba62', wood: '#b77c50', dark: '#704d3e', ink: '#494353', blue: '#80b5cf' };
@@ -35,13 +36,16 @@ export const christmasTree = builtIn({
   id: 'xmas-tree', name: '星願聖誕樹', category: 'plant', collectionId: S,
   tags: ['聖誕', '樹', '星星', '冬季'], footprint: { w: 2, d: 2 }, height: 2.4,
   joinedSurfaces: true, variants: palettes,
+  animation: { frames: 4, fps: 2 },
   model: (p) => {
     const pine = p.pine ?? C.pine, accent = p.accent ?? C.red, ribbon = p.ribbon ?? C.gold;
     const parts: Prim[] = [disc(0, 0, 0, 0.34, 0.36, C.wood, 1.15), disc(0, 0, 0.33, 0.39, 0.065, C.gold), box(-0.07, -0.07, 0.35, 0.07, 0.07, 0.67, C.dark), branchTier(0.58, 0.78, 0.94, pine), branchTier(0.98, 0.57, 0.87, lighten(pine, 0.04)), branchTier(1.46, 0.37, 0.77, lighten(pine, 0.09)), ...star(0, 2.22, 0.18, 0, ribbon)];
     for (const [z, r, count, phase] of [[0.79, 0.62, 7, 0], [1.2, 0.44, 6, 0.4], [1.66, 0.26, 4, 0.2]]) {
       for (let i = 0; i < count; i++) {
         const a = i / count * Math.PI * 2 + phase;
-        parts.push(ellipsoid([Math.cos(a) * r, Math.sin(a) * r, z + (i % 2) * 0.07], [0.075, 0.075, 0.085], i % 3 === 0 ? ribbon : i % 3 === 1 ? accent : C.cream));
+        const color = i % 3 === 0 ? ribbon : i % 3 === 1 ? accent : C.cream;
+        const lit = (i + Number(p.__frame ?? 0)) % 4 < 2;
+        parts.push(ellipsoid([Math.cos(a) * r, Math.sin(a) * r, z + (i % 2) * 0.07], [0.075, 0.075, 0.085], lit ? lighten(color, 0.55) : color));
       }
     }
     for (let i = 0; i < 12; i++) {
@@ -57,9 +61,11 @@ export const fireplace = builtIn({
   tags: ['聖誕', '壁爐', '襪子', '冬季'], footprint: { w: 2, d: 1 }, height: 1.3,
   surfaces: [surface('top', 0.08, 0.08, 1.92, 0.85, 1.3, ['small', 'soft', 'appliance'])],
   joinedSurfaces: true,
+  animation: { frames: 4, fps: 6 },
   variants: [{ id: 'cream', swatch: C.cream, params: { stone: C.cream } }, { id: 'sage', swatch: '#b9ccbb', params: { stone: '#b9ccbb' } }],
   model: (p) => {
     const stone = p.stone ?? C.cream;
+    const phase = Number(p.__frame ?? 0) % 4, wind = [-0.055, 0.025, 0.07, -0.015][phase];
     const parts: Prim[] = [
       rbox(-0.98, -0.44, 0, 0.98, 0.43, 0.1, 0.06, stone),
       box(-0.88, -0.39, 0.1, 0.88, -0.36, 1.18, stone),
@@ -69,8 +75,8 @@ export const fireplace = builtIn({
       box(-0.88, -0.35, 1.02, 0.88, 0.3, 1.18, stone),
       rbox(-0.99, -0.44, 1.16, 0.99, 0.43, 1.3, 0.05, C.wood, { top: lighten(C.wood, 0.2) }),
       ellipsoid([-0.13, 0.02, 0.16], [0.36, 0.07, 0.065], C.dark), ellipsoid([0.13, 0.12, 0.18], [0.3, 0.07, 0.065], shade(C.wood, 0.1)),
-      prismY([[-0.29, 0.18], [-0.26, 0.4], [-0.09, 0.33], [0.01, 0.7], [0.15, 0.4], [0.24, 0.48], [0.3, 0.2]], 0.035, 0.065, '#e89447'),
-      prismY([[-0.14, 0.19], [-0.1, 0.36], [0.01, 0.32], [0.07, 0.5], [0.16, 0.21]], 0.067, 0.075, '#ffe29a'),
+      prismY([[-0.29, 0.18], [-0.26 + wind, 0.4], [-0.09, 0.33], [0.01 + wind, 0.67 + phase % 2 * 0.08], [0.15, 0.4], [0.24 - wind, 0.48], [0.3, 0.2]], 0.035, 0.065, '#e89447'),
+      prismY([[-0.14, 0.19], [-0.1 - wind, 0.36], [0.01, 0.32], [0.07 - wind, 0.48 + (3 - phase) * 0.025], [0.16, 0.21]], 0.067, 0.075, '#ffe29a'),
     ];
     for (let i = 0; i < 12; i++) {
       const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
@@ -93,15 +99,13 @@ export const christmasSofa = builtIn({
   variants: [{ id: 'berry', swatch: C.red, params: { fabric: C.red, accent: C.green } }, { id: 'forest', swatch: C.green, params: { fabric: C.green, accent: C.red } }],
   model: (p) => {
     const fabric = p.fabric ?? C.red, accent = p.accent ?? C.green;
-    const plaid: Decal[] = [-0.65, -0.25, 0.15, 0.55].map((x) => ({ pts: frontRect(x, 0.58, x + 0.045, 1.03, -0.219), fill: lighten(fabric, 0.24) }));
-    for (const z of [0.67, 0.86]) plaid.push({ pts: frontRect(-0.9, z, 0.9, z + 0.035, -0.218), fill: shade(fabric, 0.13) });
     return [
       ...[-0.8, 0.8].flatMap((x) => [-0.3, 0.3].map((y) => rbox(x - 0.06, y - 0.06, 0, x + 0.06, y + 0.06, 0.14, 0.025, C.dark))),
-      rbox(-0.96, -0.45, 0.09, 0.96, 0.45, 0.32, 0.12, shade(fabric, 0.08)),
-      prismY(roundRect(-0.96, 0.29, 0.96, 1.08, 0.2, 7), -0.46, -0.22, fabric, { decals: plaid }),
-      ...[-0.73, 0.02].map((x) => rbox(x, -0.21, 0.32, x + 0.71, 0.43, 0.5, 0.12, lighten(fabric, 0.07))),
-      rbox(-0.97, -0.34, 0.26, -0.73, 0.46, 0.74, 0.11, fabric), rbox(0.73, -0.34, 0.26, 0.97, 0.46, 0.74, 0.11, fabric),
-      rbox(-0.63, -0.17, 0.49, -0.24, 0.02, 0.86, 0.09, accent, { decals: [{ pts: frontRect(-0.46, 0.55, -0.42, 0.79, 0.021), fill: C.gold }] }),
+      plaidFabric(rbox(-0.96, -0.45, 0.09, 0.96, 0.45, 0.32, 0.12, shade(fabric, 0.08))),
+      plaidFabric(prismY(roundRect(-0.96, 0.29, 0.96, 1.08, 0.2, 7), -0.46, -0.22, fabric)),
+      ...[-0.73, 0.02].map((x) => plaidFabric(rbox(x, -0.21, 0.32, x + 0.71, 0.43, 0.5, 0.12, lighten(fabric, 0.07)))),
+      plaidFabric(rbox(-0.97, -0.34, 0.26, -0.73, 0.46, 0.74, 0.11, fabric)), plaidFabric(rbox(0.73, -0.34, 0.26, 0.97, 0.46, 0.74, 0.11, fabric)),
+      plaidFabric(rbox(-0.63, -0.17, 0.49, -0.24, 0.02, 0.86, 0.09, accent), 0.12),
       rbox(0.35, -0.12, 0.5, 0.69, 0.42, 0.53, 0.025, C.cream),
       box(0.35, 0.4, 0.28, 0.69, 0.44, 0.52, C.cream),
       ...[0.38, 0.46, 0.54, 0.62].map((x) => box(x, 0.415, 0.24, x + 0.025, 0.445, 0.3, C.cream)),
@@ -173,20 +177,30 @@ export const christmasRug = builtIn({
   variants: [{ id: 'cream', swatch: C.cream, params: { fabric: C.cream, motif: C.red } }, { id: 'forest', swatch: C.green, params: { fabric: C.green, motif: C.cream } }],
   model: (p) => {
     const decals: Decal[] = [];
-    for (let i = 0; i < 6; i++) {
-      const a = i * Math.PI / 3, u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]];
-      const at = (r: number, side: number): P3 => [u[0] * r + v[0] * side, u[1] * r + v[1] * side, 0.026];
-      decals.push({ pts: [at(0, -0.035), at(0.63, -0.035), at(0.63, 0.035), at(0, 0.035)], fill: p.motif ?? C.red });
-      for (const side of [-1, 1]) decals.push({ pts: [at(0.36, 0), at(0.5, side * 0.16), at(0.55, side * 0.13), at(0.43, 0)], fill: p.motif ?? C.red });
+    const motif = p.motif ?? C.red, fabric = p.fabric ?? C.cream;
+    const flake = (cx: number, cy: number, size: number) => {
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]];
+        const at = (r: number, side: number): P3 => [cx + (u[0] * r + v[0] * side) * size, cy + (u[1] * r + v[1] * side) * size, 0.028];
+        decals.push({ pts: [at(0, -0.018), at(0.67, -0.018), at(0.7, 0), at(0.67, 0.018), at(0, 0.018)], fill: motif });
+        for (const r of [0.26, 0.46]) for (const side of [-1, 1]) decals.push({ pts: [at(r, 0), at(r + 0.13, side * 0.13), at(r + 0.16, side * 0.105), at(r + 0.045, 0)], fill: motif });
+        decals.push({ pts: [at(0.83, 0), at(0.88, 0.035), at(0.93, 0), at(0.88, -0.035)], fill: '#d3aa6e' });
+      }
+    };
+    flake(0, 0, 0.72); flake(-0.94, 0, 0.3); flake(0.94, 0, 0.3);
+    for (let x = -1.16; x <= 1.17; x += 0.145) for (const y of [-0.7, 0.7]) {
+      decals.push({ pts: [[x - 0.035, y, 0.028], [x, y + 0.04, 0.028], [x + 0.035, y, 0.028], [x, y - 0.04, 0.028]], fill: motif });
     }
-    return [rbox(-1.47, -0.97, 0, 1.47, 0.97, 0.025, 0.2, p.motif ?? C.red), rbox(-1.36, -0.86, 0.015, 1.36, 0.86, 0.025, 0.16, p.fabric ?? C.cream, { decals })];
+    for (const x of [-1.2, 1.2]) for (let y = -0.45; y <= 0.46; y += 0.15) decals.push({ pts: circ3([x, y, 0.028], [1, 0, 0], [0, 1, 0], 0.015, 8), fill: motif });
+    for (const y of [-0.58, 0.58]) decals.push({ pts: topRect(-1.1, y - 0.007, 1.1, y + 0.007, 0.027), fill: '#d3aa6e' });
+    return [rbox(-1.47, -0.97, 0, 1.47, 0.97, 0.025, 0.2, motif), rbox(-1.4, -0.9, 0.01, 1.4, 0.9, 0.025, 0.17, '#d3aa6e'), rbox(-1.37, -0.87, 0.015, 1.37, 0.87, 0.025, 0.15, motif), rbox(-1.32, -0.82, 0.02, 1.32, 0.82, 0.025, 0.13, fabric, { decals })];
   },
 });
 
 export const gift = builtIn({
   id: 'xmas-gift', name: '蝴蝶結禮物盒', category: 'small', collectionId: S,
-  tags: ['聖誕', '禮物', '盒子', '堆疊'], footprint: { w: 0.75, d: 0.75 }, height: 0.46, stackTags: ['small'], joinedSurfaces: true,
-  surfaces: [surface('top', 0, 0, 0.75, 0.75, 0.46, ['small', 'soft'])],
+  tags: ['聖誕', '禮物', '盒子', '堆疊'], footprint: { w: 0.75, d: 0.75 }, height: 0.55, stackTags: ['small'], joinedSurfaces: true,
+  surfaces: [surface('top', 0, 0, 0.75, 0.75, 0.55, ['small', 'soft'])],
   variants: palettes.map((p) => ({ id: p.id, swatch: p.params.accent, params: { color: p.params.accent, ribbon: p.params.ribbon } })),
   model: giftModel(0.36, 0.36, 0.46),
 });
@@ -197,14 +211,18 @@ function giftModel(w: number, d: number, h: number) {
     return [
       rbox(-w, -d, 0, w, d, h - 0.07, 0.025, color, { decals: [{ pts: frontRect(-0.035, 0, 0.035, h - 0.07, d + 0.001), fill: ribbon }, { pts: frontRect(-0.035, 0, 0.035, h - 0.07, -d - 0.001), fill: ribbon, normal: [0, -1, 0] }] }),
       rbox(-w - 0.012, -d - 0.012, h - 0.08, w + 0.012, d + 0.012, h, 0.02, lighten(color, 0.06), { decals: [{ pts: topRect(-0.035, -d, 0.035, d, h + 0.001), fill: ribbon }, { pts: topRect(-w, -0.035, w, 0.035, h + 0.002), fill: ribbon }, { pts: frontRect(-0.035, h - 0.08, 0.035, h, d + 0.013), fill: ribbon }] }),
-      ...bow(0, d + 0.025, h - 0.13, 0.09, ribbon),
+      ellipsoid([-0.075, 0, h + 0.04], [0.095, 0.065, 0.04], ribbon),
+      ellipsoid([0.075, 0, h + 0.04], [0.095, 0.065, 0.04], ribbon),
+      prism([[0, 0], [-0.09, 0.18], [-0.015, 0.15], [0.03, 0.18], [0.045, 0]], h + 0.003, h + 0.015, ribbon),
+      prism([[0, 0], [0.09, -0.18], [0.015, -0.15], [-0.03, -0.18], [-0.045, 0]], h + 0.003, h + 0.015, ribbon),
+      ellipsoid([0, 0, h + 0.04], [0.038, 0.04, 0.05], lighten(ribbon, 0.12)),
     ];
   };
 }
 export const longGift = builtIn({
   id: 'xmas-long-gift', name: '長形聖誕禮盒', category: 'small', collectionId: S,
-  tags: ['聖誕', '禮物', '盒子', '堆疊'], footprint: { w: 1, d: 0.5 }, height: 0.32, stackTags: ['small'], joinedSurfaces: true,
-  surfaces: [surface('top', 0, 0, 1, 0.5, 0.32, ['small', 'soft'])],
+  tags: ['聖誕', '禮物', '盒子', '堆疊'], footprint: { w: 1, d: 0.5 }, height: 0.41, stackTags: ['small'], joinedSurfaces: true,
+  surfaces: [surface('top', 0, 0, 1, 0.5, 0.41, ['small', 'soft'])],
   variants: palettes.map((p) => ({ id: p.id, swatch: p.params.accent, params: { color: p.params.accent, ribbon: p.params.ribbon } })),
   model: giftModel(0.48, 0.23, 0.32),
 });
@@ -212,6 +230,7 @@ export const longGift = builtIn({
 export const snowGlobe = builtIn({
   id: 'xmas-snow-globe', name: '雪人水晶球', category: 'small', collectionId: S,
   tags: ['聖誕', '雪人', '水晶球'], footprint: { w: 0.5, d: 0.5 }, height: 0.57, stackTags: ['small'],
+  animation: { frames: 8, fps: 5 },
   variants: [{ id: 'berry', swatch: C.red }, { id: 'blue', swatch: C.blue, params: { base: C.blue } }],
   model: (p) => [
     disc(0, 0, 0, 0.21, 0.1, p.base ?? C.red), disc(0, 0, 0.09, 0.205, 0.025, C.gold), disc(0, 0, 0.11, 0.185, 0.02, C.snow),
@@ -219,7 +238,11 @@ export const snowGlobe = builtIn({
     box(-0.075, -0.055, 0.286, 0.075, 0.065, 0.31, C.red), box(0.025, 0.06, 0.23, 0.065, 0.075, 0.3, C.red),
     ellipsoid([-0.026, 0.06, 0.365], [0.008, 0.008, 0.008], C.ink), ellipsoid([0.026, 0.06, 0.365], [0.008, 0.008, 0.008], C.ink),
     prismY([[-0.012, 0.346], [0.014, 0.34], [0.045, 0.346], [0, 0.356]], 0.065, 0.08, '#e9a051'),
-    ...[[-0.12, 0.02, 0.4], [0.12, 0.04, 0.3], [0.03, -0.08, 0.46]].map(([x, y, z]) => ellipsoid([x, y, z], [0.016, 0.016, 0.016], C.snow)),
+    ...Array.from({ length: 9 }, (_, i) => {
+      const z = 0.16 + ((i * 3 + 8 - Number(p.__frame ?? 0)) % 8) / 8 * 0.34;
+      const radius = 0.16 * Math.sqrt(Math.max(0, 1 - ((z - 0.34) / 0.21) ** 2));
+      return ellipsoid([Math.cos(i * 2.4) * radius, Math.sin(i * 2.4) * radius, z], [0.009, 0.009, 0.009], C.snow);
+    }),
     ellipsoid([0, 0, 0.34], [0.215, 0.215, 0.23], '#bce6ea', { opacity: 0.22, layer: 2, decals: [{ pts: circ3([-0.09, 0.178, 0.42], [1, 0, 0], [0, 0, 1], 0.023, 14, 0.055), fill: '#ffffff', opacity: 0.75 }] }),
   ],
 });
@@ -237,6 +260,7 @@ export const treeCake = builtIn({
 export const cocoa = builtIn({
   id: 'xmas-cocoa', name: '棉花糖熱可可', category: 'food', collectionId: S,
   tags: ['聖誕', '飲料', '可可', '杯子'], footprint: { w: 0.5, d: 0.5 }, height: 0.36, stackTags: ['small'], joinedSurfaces: true,
+  animation: { frames: 6, fps: 5 },
   variants: [{ id: 'berry', swatch: C.red }, { id: 'forest', swatch: C.green, params: { cup: C.green } }],
   model: (p) => {
     const cup = p.cup ?? C.red;
@@ -247,6 +271,17 @@ export const cocoa = builtIn({
       parts.push(prismY([[0.145 + Math.cos(a) * 0.082, 0.145 + Math.sin(a) * 0.09], [0.145 + Math.cos(a) * 0.115, 0.145 + Math.sin(a) * 0.12], [0.145 + Math.cos(b) * 0.115, 0.145 + Math.sin(b) * 0.12], [0.145 + Math.cos(b) * 0.082, 0.145 + Math.sin(b) * 0.09]], -0.025, 0.025, cup));
     }
     parts.push(ellipsoid([-0.025, 0, 0.275], [0.09, 0.085, 0.05], C.snow), ellipsoid([-0.025, 0, 0.32], [0.055, 0.05, 0.04], C.snow), rbox(0.045, 0.035, 0.255, 0.1, 0.09, 0.31, 0.015, C.cream), rbox(-0.095, 0.035, 0.26, -0.05, 0.085, 0.31, 0.012, C.cream));
+    for (let puff = 0; puff < 2; puff++) {
+      const phase = ((Number(p.__frame ?? 0) + puff * 3) % 6) / 6;
+      const center = -0.06 + puff * 0.1;
+      const left: P3[] = [], right: P3[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10, x = center + Math.sin(t * Math.PI * 2 + phase * Math.PI * 2) * 0.025;
+        const z = 0.38 + t * 0.23 + phase * 0.04;
+        left.push([x - 0.009 * (1 - t * 0.6), 0, z]); right.unshift([x + 0.009 * (1 - t * 0.6), 0, z]);
+      }
+      parts.push(flat([...left, ...right], '#ffffff', { layer: 3, decals: [] }));
+    }
     return parts;
   },
 });

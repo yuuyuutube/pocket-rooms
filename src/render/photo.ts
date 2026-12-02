@@ -51,13 +51,12 @@ export async function capturePhoto(scene: RoomScene, opts: PhotoOptions): Promis
   const prevScale = scene.world.scale.x;
   const prevPos = { x: scene.world.x, y: scene.world.y };
   const spriteRes = Math.min(4, Math.max(ENGINE.spriteResolution, Math.ceil(scale)));
+  const resumeMotion = scene.freezeMotion();
   try {
     scene.setEditAidsVisible(false);
     await scene.whenLoaded(spriteRes);
-    if (spriteRes !== prevRes) {
-      scene.resolution = spriteRes;
-      scene.rerender();
-    }
+    scene.resolution = spriteRes;
+    scene.rerender();
     scene.setExteriorVisible(opts.includeExterior !== false);
     // render the world at identity so `frame` is in world px
     scene.world.scale.set(1);
@@ -84,6 +83,7 @@ export async function capturePhoto(scene: RoomScene, opts: PhotoOptions): Promis
     }
     scene.setEditAidsVisible(aids);
     scene.setExteriorVisible(exteriorVisible);
+    resumeMotion();
   }
 }
 

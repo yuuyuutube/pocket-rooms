@@ -13,8 +13,9 @@ import type { ResolvedInstance, ResolvedMap } from '../engine/resolve';
 import type { RoomData } from '../model/types';
 import { backdropBounds, renderBackdrop } from './backdrop';
 import { TextureStore, type SpriteArt } from './textures';
-import { exteriorBounds, renderExterior } from '../art/exterior';
+import { exteriorBounds, exteriorSky, renderExterior } from '../art/exterior';
 import { exteriorById } from '../content/exteriors';
+import { motionFrame } from '../art/motion';
 
 export interface Highlight {
   kind: 'box' | 'cells' | 'wall';
@@ -59,6 +60,8 @@ export class RoomScene {
   textures = new TextureStore();
   world = new Container();
   private exterior = new Sprite(Texture.EMPTY);
+  private skyMotion = new Graphics();
+  private skyTick = -1;
   private exteriorKey = '';
   private backdrop = new Sprite(Texture.EMPTY);
   private grid = new Graphics();
@@ -77,6 +80,9 @@ export class RoomScene {
   /** Texture keys with a pending load callback (one callback per key, never per update). */
   private waiting = new Set<string>();
   private renderQueued = false;
+  private motionTime = 0;
+  private motionLocks = 0;
+  private reducedMotion = false;
 
   /** Coalesces async re-render requests (texture arrivals) into one per frame. */
   private requestRender() {
@@ -102,18 +108,65 @@ export class RoomScene {
     });
     host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
-    this.world.addChild(this.exterior, this.backdrop, this.grid, this.floorFx, this.rugLayer, this.shadowLayer, this.itemLayer, this.overlayFx);
+    this.world.addChild(this.exterior, this.skyMotion, this.backdrop, this.grid, this.floorFx, this.rugLayer, this.shadowLayer, this.itemLayer, this.overlayFx);
     this.app.stage.addChild(this.world);
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.reducedMotion = preference.matches;
+    preference.addEventListener('change', (e) => { this.reducedMotion = e.matches; });
+    this.app.ticker.add((ticker) => this.tickMotion(ticker.deltaMS));
     this.ready = true;
   }
 
   get canvas() { return this.app.canvas; }
 
   get exteriorVisible() { return this.exterior.visible; }
-  setExteriorVisible(visible: boolean) { this.exterior.visible = visible && this.exterior.texture !== Texture.EMPTY; }
+  setExteriorVisible(visible: boolean) {
+    this.exterior.visible = visible && this.exterior.texture !== Texture.EMPTY;
+    this.skyMotion.visible = this.exterior.visible;
+  }
 
   /** Draw order of non-rug items (used for surface hit tests). */
   get order() { return this.drawOrder; }
+
+  /** A photo uses one consistent animation instant, including its high-res textures. */
+  freezeMotion() {
+    this.motionLocks++;
+    let released = false;
+    return () => { if (!released) { this.motionLocks--; released = true; } };
+  }
+
+  private frame(r: ResolvedInstance) { return motionFrame(r.def.animation, this.motionTime, this.reducedMotion); }
+
+  private applyArt(v: ItemView, art: SpriteArt, key: string) {
+    v.art = art; v.key = key;
+    v.sprite.texture = art.texture;
+    v.sprite.scale.set(art.width / art.texture.width, art.height / art.texture.height);
+    v.sprite.position.set(-art.anchorX, -art.anchorY);
+  }
+
+  private tickMotion(deltaMs: number) {
+    if (!this.ready || document.hidden || this.motionLocks) return;
+    if (!this.reducedMotion) this.motionTime += Math.min(100, deltaMs);
+    const skyTick = this.reducedMotion ? 0 : Math.floor(this.motionTime / 80);
+    if (skyTick !== this.skyTick) { this.skyTick = skyTick; this.paintSky(); }
+    for (const v of this.views.values()) {
+      const r = v.res;
+      if (!r.def.animation) continue;
+      const frame = this.frame(r), key = this.textures.key(r.def, r.inst.variant, r.absRot, this.resolution, frame);
+      if (key === v.key) continue;
+      const art = this.textures.get(r.def, r.inst.variant, r.absRot, this.resolution, frame);
+      if (art) this.applyArt(v, art, key);
+      else void this.textures.load(r.def, r.inst.variant, r.absRot, this.resolution, frame);
+    }
+  }
+
+  private paintSky() {
+    this.skyMotion.clear();
+    if (!this.last) return;
+    for (const s of exteriorSky(this.last.room, this.reducedMotion ? 0 : this.motionTime)) {
+      this.skyMotion.ellipse(s.x, s.y, s.rx, s.ry).fill({ color: s.color, alpha: s.alpha });
+    }
+  }
 
   update(input: SceneInput) {
     if (!this.ready) return;
@@ -122,10 +175,12 @@ export class RoomScene {
     const ekey = JSON.stringify([room.environmentSettings.exterior, room.size, room.wallData.height, this.resolution]);
     if (ekey !== this.exteriorKey) {
       this.exteriorKey = ekey;
-      const art = renderExterior(room, this.resolution);
+      const art = renderExterior(room, this.resolution, false);
       const old = this.exterior.texture;
       this.exterior.texture = art ? Texture.from(art.canvas) : Texture.EMPTY;
       this.exterior.visible = !!art;
+      this.skyMotion.visible = !!art;
+      this.paintSky();
       if (art) { this.exterior.position.set(art.originX, art.originY); this.exterior.scale.set(1 / art.res); }
       if (old !== Texture.EMPTY) old.destroy(true);
     }
@@ -212,7 +267,8 @@ export class RoomScene {
       const r = resolved.get(id)!;
       const rot = r.absRot;
       const variant = r.inst.variant;
-      const key = `${r.def.id}@${r.def.updatedAt}|${variant}|${rot}|${this.resolution}`;
+      const frame = this.frame(r);
+      const key = this.textures.key(r.def, variant, rot, this.resolution, frame);
       let v = this.views.get(id);
       if (!v) {
         const root = new Container();
@@ -223,20 +279,16 @@ export class RoomScene {
       }
       v.res = r;
       if (v.key !== key || !v.art) {
-        const art = this.textures.get(r.def, variant, rot, this.resolution);
+        const art = this.textures.get(r.def, variant, rot, this.resolution, frame);
         if (art) {
-          v.art = art;
-          v.key = key;
-          v.sprite.texture = art.texture;
-          v.sprite.scale.set(art.width / art.texture.width, art.height / art.texture.height);
-          v.sprite.position.set(-art.anchorX, -art.anchorY);
+          this.applyArt(v, art, key);
         } else {
           // keep showing the previous art (if any) until the new texture is ready: no flicker
           if (!v.art) v.sprite.texture = Texture.EMPTY;
-          const lk = this.textures.key(r.def, variant, rot, this.resolution);
+          const lk = this.textures.key(r.def, variant, rot, this.resolution, frame);
           if (!this.waiting.has(lk)) {
             this.waiting.add(lk);
-            void this.textures.load(r.def, variant, rot, this.resolution).then((a) => {
+            void this.textures.load(r.def, variant, rot, this.resolution, frame).then((a) => {
               this.waiting.delete(lk);
               if (a) this.requestRender();
             });
@@ -521,7 +573,7 @@ export class RoomScene {
   /** Waits until every texture of the current room is loaded. */
   async whenLoaded(res: number = this.resolution) {
     if (!this.last) return;
-    await Promise.all([...this.last.resolved.values()].map((r) => this.textures.load(r.def, r.inst.variant, r.absRot, res)));
+    await Promise.all([...this.last.resolved.values()].map((r) => this.textures.load(r.def, r.inst.variant, r.absRot, res, this.frame(r))));
   }
 }
 

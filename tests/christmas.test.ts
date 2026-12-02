@@ -37,7 +37,7 @@ describe('Christmas release and room template', () => {
     expect(bad).toEqual([]);
     expect(new Set(room.furnitureInstances.map((i) => i.furnitureId))).toEqual(new Set(CHRISTMAS.map((d) => d.id)));
     const stack = [...res.values()].find((r) => r.parentId && r.def.id === 'xmas-gift')!;
-    expect(stack.box.z0).toBeCloseTo(0.46);
+    expect(stack.box.z0).toBeCloseTo(0.55);
     const cocoa = [...res.values()].find((r) => r.def.id === 'xmas-cocoa')!;
     expect(cocoa.box.z0).toBeCloseTo(0.6);
     expect(cocoa.absRot).toBe(1);

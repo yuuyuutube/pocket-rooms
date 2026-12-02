@@ -7,6 +7,8 @@
     "node": ">=18"
   },
   "scripts": {
+    "brand": "node scripts/brand-assets.mjs",
+    "verify:build": "node scripts/verify-build.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
+    "@resvg/resvg-js": "^2.6.2",
     "fake-indexeddb": "^6.2.8",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",

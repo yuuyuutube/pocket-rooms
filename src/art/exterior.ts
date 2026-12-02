@@ -10,7 +10,26 @@ export function exteriorBounds(room: RoomShape) {
   };
 }
 
-export function renderExterior(room: RoomShape, resolution = 1) {
+export function exteriorSky(room: RoomShape, timeMs = 0) {
+  const def = exteriorById(room.environmentSettings.exterior);
+  if (!def) return [];
+  const b = exteriorBounds(room), width = b.right - b.left;
+  const shapes: Array<{ x: number; y: number; rx: number; ry: number; color: string; alpha: number }> = [];
+  if (def.id === 'aurora-night') {
+    for (let i = 0; i < 38; i++) {
+      const radius = i % 4 ? 1.3 : 2.2;
+      shapes.push({ x: b.left + 18 + ((i * 127) % Math.floor(width - 36)), y: b.top + 16 + ((i * 47) % 100), rx: radius, ry: radius, color: '#fff5d8', alpha: 0.4 + (Math.sin(timeMs / 1100 + i * 1.7) + 1) * 0.3 });
+    }
+  } else {
+    const drift = Math.sin(timeMs / 11000) * 28;
+    for (const [x, y, s] of [[b.left + 125 + drift, b.top + 63, 1], [b.right - 145 - drift * 0.75, b.top + 90, 0.8]]) {
+      shapes.push({ x, y, rx: 46 * s, ry: 12 * s, color: '#edf4f1', alpha: 1 }, { x: x - 15 * s, y: y - 9 * s, rx: 22 * s, ry: 16 * s, color: '#edf4f1', alpha: 1 });
+    }
+  }
+  return shapes;
+}
+
+export function renderExterior(room: RoomShape, resolution = 1, includeMotion = true) {
   const def = exteriorById(room.environmentSettings.exterior);
   if (!def) return undefined;
   const b = exteriorBounds(room), width = b.right - b.left, height = b.bottom - b.top;
@@ -36,17 +55,13 @@ export function renderExterior(room: RoomShape, resolution = 1) {
       for (let i = 32; i >= 0; i--) pts.push([b.left + width * i / 32, b.top + 82 + Math.sin(i / 7 + band * 0.5) * 28 + band * 16]);
       poly(pts, ['#4b9e9a', '#78c5b1', '#8998c6'][band]);
     }
-    for (let i = 0; i < 38; i++) {
-      const x = b.left + 18 + ((i * 127) % Math.floor(width - 36)), y = b.top + 16 + ((i * 47) % 155);
-      oval(x, y, i % 4 ? 1.3 : 2.2, i % 4 ? 1.3 : 2.2, '#fff5d8');
-    }
     oval(b.right - 95, b.top + 52, 17, 17, '#fff0c8');
     oval(b.right - 88, b.top + 47, 15, 15, def.sky);
-  } else {
-    for (const [x, y, s] of [[b.left + 125, b.top + 63, 1], [b.right - 145, b.top + 90, 0.8]]) {
-      oval(x, y, 46 * s, 12 * s, '#edf4f1'); oval(x - 15 * s, y - 9 * s, 22 * s, 16 * s, '#edf4f1');
-    }
   }
+  if (includeMotion) for (const s of exteriorSky(room)) {
+    c.globalAlpha = s.alpha; oval(s.x, s.y, s.rx, s.ry, s.color);
+  }
+  c.globalAlpha = 1;
   poly([[b.left, horizon + 20], [b.left + width * 0.18, horizon - 60], [cx - 30, horizon + 12], [cx + 100, horizon - 72], [b.right, horizon + 35], [b.right, b.bottom], [b.left, b.bottom]], night ? '#647a98' : '#a8c5cd');
   poly([[b.left, horizon + 55], [cx - 150, horizon + 2], [cx + 120, horizon + 40], [b.right, horizon - 12], [b.right, b.bottom], [b.left, b.bottom]], night ? '#a5bdcf' : '#d7e7e9');
   oval(cx, (room.size.w + room.size.d) * 12 + 50, width * 0.72, height * 0.52, night ? '#d9e7ed' : '#edf4f2');
