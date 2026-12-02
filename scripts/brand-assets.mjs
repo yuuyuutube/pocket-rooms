@@ -1,4 +1,4 @@
-/** Reproducible, text-free brand art built from the actual room furniture. */
+/** Evergreen, text-free brand art. Only MY FIRST ROOM furniture belongs here. */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { Resvg } from '@resvg/resvg-js';
@@ -17,10 +17,13 @@ try {
   const { createRoom } = await vite.ssrLoadModule('/src/model/room.ts');
   const catalog = new FurnitureCatalog(), room = createRoom('brand', 5, 4);
   const spec = [
-    ['mfr-rug', 1, 1.5, 0, 'rose'], ['xmas-sofa', 0, 1.5, 1, 'berry'],
-    ['xmas-cookie-table', 1.5, 2.3, 0, 'ginger'], ['mfr-big-plant', 3.8, 0.2, 0, 'terracotta'],
+    ['mfr-rug', 1, 1.5, 0, 'rose'], ['mfr-loveseat', 0, 1.5, 1, 'coral'],
+    ['mfr-long-table', 1.5, 2.3, 0, 'oak'], ['mfr-big-plant', 3.8, 0.2, 0, 'terracotta'],
     ['mfr-bookcase', 1.3, 0, 0, 'oak'],
   ];
+  for (const [id] of spec) {
+    if (catalog.get(id)?.collectionId !== 'my-first-room') throw new Error(`Brand artwork requires evergreen furniture: ${id}`);
+  }
   room.furnitureInstances = spec.map(([furnitureId, x, y, rotation, variant], i) => ({ instanceId: `brand${i}`, furnitureId, variant, rotation, position: { x, y, z: 0 } }));
   const resolved = resolveRoom(room, catalog);
   const P = (x, y, z = 0) => [(x - y) * 48, (x + y) * 24 - z * 48];

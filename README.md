@@ -72,7 +72,7 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 
 `.github/workflows/pages.yml` 在推送 `master` 時執行測試、建置、產物驗證並部署 GitHub Pages。正式路徑為 `https://yuuyuutube.github.io/pocket-rooms/`，主頁與 `gallery.html` 都包含在部署中。
 
-favicon 為原創迷你房間；OG 圖是 1200×630 的留白房間插畫，圖上沒有文字。`npm run brand` 從目前的家具幾何重製 OG SVG / PNG、32px 圖示及 180px touch icon；`npm run verify:build` 驗證正式產物的入口、相對路徑及圖片規格。
+favicon 為常態系列配色的原創迷你房間；OG 圖是 1200×630 的留白房間插畫，只使用「我的第一個房間」家具，圖上沒有文字。`npm run brand` 從常態家具幾何重製 OG SVG / PNG、32px 圖示及 180px touch icon，並檢查系列來源；`npm run verify:build` 驗證正式產物的入口、相對路徑及圖片規格。
 
 ## 技術
 
