@@ -1,0 +1,85 @@
+# 架構
+
+## 原則
+
+1. **引擎與內容分離**：房間引擎只認得 `FurnitureDefinition` 的資料欄位（占地、高度、承載面、放置類型…），從不認得「沙發」「桌子」。新增家具或系列不需要修改引擎。
+2. **定義 / 個體 / 房間 / 素材分離**：同一款家具放 100 次只會有 1 份定義與 1 份貼圖。
+3. **單向資料流**：只有 `Studio` 會修改房間；Pixi 場景與 Preact 介面都是它的狀態的 view。
+4. **純函式引擎**：`src/engine/*` 不碰 DOM、Pixi 或 IndexedDB，全部可在 Node 測試。
+
+## 目錄
+
+```
+src/
+  engine/      純邏輯：投影、幾何、解析、放置驗證、深度排序（無 DOM）
+    config.ts      全域常數（格子大小、牆高、縮放上下限…）
+    iso.ts         grid <-> screen、screen -> wall 投影
+    geometry.ts    AABB、旋轉、占地、承載面工具
+    resolve.ts     把房間的 instance 解析成世界座標 box（處理父子、孤兒、循環）
+    placement.ts   放置驗證、吸附、承載面 / 地板 / 牆面目標計算
+    depthSort.ts   拓樸排序的前後遮擋
+  model/       資料格式與不可變操作
+    types.ts       所有持久化型別 + SCHEMA_VERSION
+    room.ts        createRoom、增刪家具、子樹複製、resize、History(undo/redo)
+    validate.ts    匯入 / 讀取時的驗證、修復、遷移
+  art/         程序化美術工具（產生 SVG）
+    iso3d.ts       3D 基本形 -> 等角 SVG（四個方向自動正確）
+    color.ts       上色、明暗、描邊色
+    materials.ts   地板與壁紙材質（canvas 繪製）
+    models.ts      model id -> 產生函式的註冊表
+  content/     內容（可擴充）
+    define.ts      builtIn() 小幫手：把家具規格轉成 FurnitureDefinition 並註冊 model
+    collections.ts 系列清單
+    furniture/my-first-room/  初始系列 36 件
+    rooms/seed.ts  首次啟動的三個房間
+  render/      Pixi 呈現
+    backdrop.ts    地板 + 牆面整張預先合成（一張貼圖）
+    textures.ts    家具貼圖快取（每種 定義×顏色×方向×解析度 一張）+ 點選用 alpha mask
+    scene.ts       RoomScene：圖層、排序、陰影、高亮、點選、相機
+    photo.ts       拍照：高解析度重畫、隱藏編輯輔助、輸出 PNG
+  data/        IndexedDB
+    db.ts          schema（rooms / furniture / collections / assets / kv）
+    repo.ts        roomsRepo、furnitureRepo、prefs
+    assets.ts      圖片 Blob 存取（封面、未來的自訂家具圖）
+    catalog.ts     FurnitureCatalog：內建 + 使用者家具
+  studio/      編輯控制器
+    studio.ts      狀態機：模式、工具、拖曳、擺放、塗地板、Undo、存檔
+    input.ts       Pointer Events：滑鼠 + 觸控 + 雙指縮放 + 滾輪
+    shortcuts.ts   鍵盤快捷鍵
+  ui/          Preact 介面（全部自繪：沒有原生 select / checkbox / radio / alert / confirm）
+  main.tsx     啟動：開 DB、首次種子資料、建立 scene/studio/input、render App
+```
+
+## 資料流
+
+```
+使用者輸入 ──► InputController / UI 按鈕 ──► Studio（唯一修改者）
+                                              │ commit(next) → History.push(prev)
+                                              │ emit()
+                      ┌───────────────────────┴──────────────┐
+                      ▼                                      ▼
+        RoomScene.update(resolved room)            Preact useStudio() 重新 render
+                      │                                      
+            textures.load() 非同步完成 → 每 frame 最多重畫一次
+```
+
+- 拖曳 / 擺放時 Studio 產生「預覽房間」（`display`）餵給場景，不會進入 History；放開時才 `commit`。
+- 存檔：每次 commit 後 700ms debounce 寫入 IndexedDB；頁面隱藏 / 關閉時立即寫入；`Ctrl+S` 或點雲朵圖示手動儲存。
+
+## 主要技術決策（已定案）
+
+| 決策 | 理由 |
+| --- | --- |
+| 家具美術以程序化 3D 基本形產生 SVG | 四個方向由同一份幾何自動投影，旋轉永遠正確；向量 → 任何解析度都清晰（拍照 4x）。未來的圖片型家具（STAGE 3）走同一套 `ArtSource` 介面。 |
+| 一個家具 = 一個 sprite，排序在 CPU 做拓樸排序 | 等角遊戲經典作法；比 z-buffer 更適合半透明描邊插畫。 |
+| 承載面上的小物以 parent + localPosition 儲存 | 移動 / 旋轉桌子時小物自然跟隨；Undo 以整房快照處理，不會破壞父子關係。 |
+| Undo 用整房快照 | 房間資料小（數百件 < 100KB），快照最不容易出錯。 |
+| Pixi 場景 + HTML 介面 | 介面可用 CSS 做出精緻的玩具感，場景專心畫房間。 |
+| 背景（地板＋牆）預先合成一張貼圖 | 地板與壁紙改變時才重畫；平時零成本。 |
+
+## 效能設計
+
+- 貼圖以 key 共用；`TextureStore.prune()` 已提供釋放閒置貼圖的接口（目前家具數量少尚未啟用排程）。
+- 收藏欄縮圖是快取的 SVG data URL，`<img>` 由瀏覽器延遲解碼；家具數量變多時可換成虛擬列表（見 ROADMAP）。
+- 深度排序先以螢幕矩形過濾再做比較，400 件測試 < 數十毫秒（tests/engine.test.ts）。
+- 非同步貼圖完成只觸發「每 frame 一次」的重畫（避免回呼爆量）。

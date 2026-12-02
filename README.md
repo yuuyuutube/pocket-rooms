@@ -1,0 +1,58 @@
+# POCKET ROOMS
+
+私人微縮世界・房間布置與家具收藏遊戲。2D 等角（isometric）房間布置，靈感來自 Ameba Pigg 時代的可愛紙娃娃房間，但美術與程式皆為原創。
+
+純前端、靜態部署、無後端。所有資料存在瀏覽器 IndexedDB。
+
+## 啟動
+
+需要 Node 18 以上（開發時使用 Node 22）。
+
+```bash
+npm install
+npm run dev        # http://localhost:5188/
+npm test           # vitest：引擎規則、資料安全
+npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，路徑為相對路徑）
+```
+
+開發用美術檢視頁：`http://localhost:5188/gallery.html`（所有家具四個方向；`?only=mfr-bed`、`?s=2` 放大）。
+
+## 目前可以做什麼（STAGE 0–2）
+
+- 第一次開啟會建立三個房間：布置好的「我的房間」、可自由布置的「空房間」、美術基準用的「尺寸參考」。
+- 編輯 / 瀏覽模式切換、拍照模式。
+- 家具收藏欄：分類、最近使用、最愛、主題系列、搜尋；點一下開始擺放（滑鼠可連續擺放），或直接把家具往上拖進房間（滑鼠與觸控皆可）。
+- 擺放、移動、旋轉、複製、刪除、變更顏色；碰撞與邊界檢查；正確的前後遮擋。
+- 桌面 / 櫃面 / 床面 / 牆面層架上的小物堆疊，移動或旋轉家具時上面的物品一起跟著走。
+- 地毯、壁掛家具、逐格地板（畫筆 / 框選 / 整片填滿）、左右牆壁紙、隱藏單面牆。
+- 房間大小、背景色、格線開關。
+- Undo / Redo、自動儲存（另有手動儲存）、儲存狀態顯示。
+- 多房間：新增、切換、重新命名、複製、刪除、匯出 / 匯入 JSON、房間封面。
+- 拍照：隱藏所有 UI 與格線、背景色或透明、自動裁切或目前畫面、1x/2x/4x 高解析度 PNG、設為封面。
+
+### 操作
+
+| 操作 | 滑鼠 | 觸控 |
+| --- | --- | --- |
+| 選取 / 移動家具 | 點選 / 拖曳 | 點選 / 拖曳 |
+| 平移畫面 | 拖曳空白處、右鍵或中鍵拖曳、Space + 拖曳 | 單指拖曳空白處 |
+| 縮放 | 滾輪、觸控板捏合 | 雙指捏合 |
+| 擺放家具 | 點收藏欄後在房間點擊（可連續）、或拖進房間 | 拖曳到位置後放開、或從收藏欄往上拖 |
+
+快捷鍵（輸入文字時不觸發）：`R` 旋轉、`Delete` 收回、`Ctrl/Cmd+D` 複製、`Ctrl/Cmd+Z` 復原、`Ctrl/Cmd+Shift+Z` 重做、`Ctrl/Cmd+S` 儲存、`Esc` 取消、`G` 格線、`Space` + 拖曳平移。
+
+## 文件
+
+| 文件 | 內容 |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技術架構、模組分工、資料流 |
+| [docs/ROOM_ENGINE.md](docs/ROOM_ENGINE.md) | 座標系統、放置規則、堆疊、碰撞、排序 |
+| [docs/FURNITURE_SCHEMA.md](docs/FURNITURE_SCHEMA.md) | 家具 / 房間資料格式 |
+| [docs/FURNITURE_ART_GUIDELINE.md](docs/FURNITURE_ART_GUIDELINE.md) | 家具美術規範、如何製作新家具 |
+| [docs/FURNITURE_PACK_FORMAT.md](docs/FURNITURE_PACK_FORMAT.md) | 家具素材包與備份格式（STAGE 3/4 規格） |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 長期開發計畫 |
+| [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 目前進度、已知問題、交接注意事項 |
+
+## 技術
+
+TypeScript、Vite、PixiJS 8（場景）、Preact（HTML/CSS 介面）、idb（IndexedDB）、@mdi/js（圖示）、Vitest。
