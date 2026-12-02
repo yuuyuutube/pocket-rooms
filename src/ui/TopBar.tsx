@@ -1,0 +1,69 @@
+import { useRef, useState } from 'preact/hooks';
+import { useDismiss, useStudio } from './hooks';
+import { IconButton, Icon, Segmented } from './components/controls';
+import { dialogs } from './components/overlays';
+import * as I from './icons';
+import { RoomPanel } from './RoomPanel';
+
+export function TopBar({ onWorld }: { onWorld: () => void }) {
+  const [s, studio] = useStudio();
+  const [panel, setPanel] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLDivElement>(null);
+  useDismiss(panel, panelRef, () => setPanel(false), btnRef);
+
+  const rename = async () => {
+    const name = await dialogs.prompt({ value: s.room.name, ok: '好' });
+    if (name) studio.rename(name);
+  };
+
+  const saveIcon = s.save === 'error' ? I.mdiCloudAlertOutline : s.save === 'saved' ? I.mdiCloudCheckOutline : I.mdiCloudSyncOutline;
+  const saveLabel = s.save === 'error' ? '儲存失敗，點一下重試' : s.save === 'saved' ? '已儲存' : '儲存中';
+
+  return (
+    <div class="topbar">
+      <div class="bar-group">
+        <IconButton icon={I.mdiHomeHeart} label="我的房間們" onClick={onWorld} />
+        <button type="button" class="room-name" onClick={rename} data-tip="重新命名" aria-label="重新命名">
+          {s.room.name}
+        </button>
+        <button
+          type="button"
+          class={`save-dot save-${s.save}`}
+          aria-label={saveLabel}
+          data-tip={saveLabel}
+          onClick={() => void studio.saveNow()}
+        >
+          <Icon path={saveIcon} size={20} />
+        </button>
+      </div>
+      <div class="bar-group">
+        {s.mode === 'edit' && (
+          <>
+            <IconButton icon={I.mdiUndoVariant} label="復原 (Ctrl+Z)" disabled={!s.canUndo} onClick={() => studio.undo()} />
+            <IconButton icon={I.mdiRedoVariant} label="重做 (Ctrl+Shift+Z)" disabled={!s.canRedo} onClick={() => studio.redo()} />
+            <span class="bar-sep" />
+          </>
+        )}
+        <Segmented
+          label="模式"
+          value={s.mode}
+          onChange={(m) => studio.setMode(m)}
+          options={[
+            { value: 'edit', icon: I.mdiPencil, label: '編輯' },
+            { value: 'view', icon: I.mdiEye, label: '瀏覽' },
+          ]}
+        />
+        <IconButton icon={I.mdiCamera} label="拍照" onClick={() => studio.setPhoto(true)} />
+        <div ref={btnRef} class="pop-anchor">
+          <IconButton icon={I.mdiTune} label="房間設定" active={panel} onClick={() => setPanel(!panel)} />
+          {panel && (
+            <div ref={panelRef} class="popover pop-right">
+              <RoomPanel />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

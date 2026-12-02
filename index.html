@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#f7e4d4" />
+    <title>POCKET ROOMS</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f2788f' d='M12 2 22 7v10l-10 5-10-5V7z'/%3E%3Cpath fill='%23fff' fill-opacity='.6' d='M12 2 22 7l-10 5L2 7z'/%3E%3C/svg%3E" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #f7e4d4; overflow: hidden; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; }
+      #boot svg { width: 56px; height: 56px; animation: boot 1s ease-in-out infinite alternate; }
+      @keyframes boot { from { transform: translateY(0); } to { transform: translateY(-10px); } }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="ui"></div>
+    <div id="boot" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path fill="#f2788f" d="M12 2 22 7v10l-10 5-10-5V7z"/><path fill="#fff" fill-opacity=".6" d="M12 2 22 7l-10 5L2 7z"/></svg>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
