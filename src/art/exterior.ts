@@ -14,6 +14,16 @@ import { sceneryArt, type SceneryArt, type SceneryKind, type SceneryPalette } fr
 import { paintArt } from './svgPaint';
 
 type RoomShape = Pick<RoomData, 'size' | 'wallData' | 'environmentSettings'>;
+
+/**
+ * Cloud forms as ellipses [dx, dy, rx, ry] around a flat baseline at y = 0: a wide base
+ * for the flat bottom and round puffs sitting on it, bigger toward the middle.
+ */
+const CLOUDS: Array<Array<[number, number, number, number]>> = [
+  [[0, -2, 70, 11], [-42, -9, 20, 16], [-16, -20, 27, 25], [16, -17, 24, 22], [42, -8, 18, 14]],
+  [[0, -2, 62, 10], [-34, -10, 22, 18], [0, -19, 25, 24], [32, -9, 19, 15]],
+  [[0, -2, 54, 9], [-24, -10, 19, 16], [8, -15, 22, 20], [34, -6, 13, 10]],
+];
 export function exteriorBounds(room: RoomShape) {
   return {
     left: -room.size.d * 48 - 170, right: room.size.w * 48 + 170,
@@ -33,8 +43,19 @@ export function exteriorSky(room: RoomShape, timeMs = 0) {
     }
   } else {
     const drift = Math.sin(timeMs / 11000) * 28;
-    for (const [x, y, s] of [[b.left + 125 + drift, b.top + 63, 1], [b.right - 145 - drift * 0.75, b.top + 90, 0.8]]) {
-      shapes.push({ x, y, rx: 46 * s, ry: 12 * s, color: '#edf4f1', alpha: 1 }, { x: x - 15 * s, y: y - 9 * s, rx: 22 * s, ry: 16 * s, color: '#edf4f1', alpha: 1 });
+    const lit = '#ffffff', shade = mix(def.sky, '#ffffff', 0.55);
+    const clouds: Array<[number, number, number, number]> = [
+      [b.left + 135 + drift, b.top + 58, 1, 0],
+      [b.right - 150 - drift * 0.75, b.top + 82, 0.78, 1],
+      [(b.left + b.right) / 2 + 40 + drift * 0.5, b.top + 34, 0.5, 2],
+    ];
+    // shaded undersides first, then the lit puffs nudged up: a flat two-tone cloud
+    for (const [pass, color, dy] of [[0, shade, 0], [1, lit, -3.5]] as const) {
+      for (const [x, y, k, form] of clouds) {
+        for (const [px, py, rx, ry] of CLOUDS[form]) {
+          shapes.push({ x: x + px * k, y: y + (py + (pass ? dy : 0)) * k, rx: rx * k, ry: ry * k, color, alpha: 1 });
+        }
+      }
     }
   }
   return shapes;
@@ -57,7 +78,7 @@ export function renderExterior(room: RoomShape, resolution = 1, includeMotion = 
     c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill();
   };
   const rect = (x: number, y: number, w: number, h: number, fill: string) => { c.fillStyle = fill; c.fillRect(x, y, w, h); };
-  const horizon = b.top + 180, cx = (b.left + b.right) / 2;
+  const horizon = b.top + 180;
   rect(b.left, b.top, width, height, def.sky);
   if (night) {
     for (let band = 0; band < 3; band++) {
@@ -73,11 +94,7 @@ export function renderExterior(room: RoomShape, resolution = 1, includeMotion = 
     c.globalAlpha = s.alpha; oval(s.x, s.y, s.rx, s.ry, s.color);
   }
   c.globalAlpha = 1;
-  const ground = night ? '#d9e7ed' : '#edf4f2';
-  poly([[b.left, horizon + 20], [b.left + width * 0.18, horizon - 60], [cx - 30, horizon + 12], [cx + 100, horizon - 72], [b.right, horizon + 35], [b.right, b.bottom], [b.left, b.bottom]], night ? '#647a98' : '#a8c5cd');
-  poly([[b.left, horizon + 55], [cx - 150, horizon + 2], [cx + 120, horizon + 40], [b.right, horizon - 12], [b.right, b.bottom], [b.left, b.bottom]], night ? '#a5bdcf' : '#d7e7e9');
-  oval(cx, (room.size.w + room.size.d) * 12 + 50, width * 0.72, height * 0.52, ground);
-  oval(cx + 70, b.bottom + 20, width * 0.8, 125, night ? '#e8f0f2' : '#f9faf3');
+  drawTerrain(c, def.id, def.sky, b, horizon, night);
   drawYard(c, room, night);
   const haze = night ? '#8ea3c0' : mix(def.sky, '#ffffff', 0.25);
   for (const o of layoutScenery(room, def.id, b, horizon)) {
@@ -164,6 +181,111 @@ function hash(text: string) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return h;
+}
+
+// ---------------------------------------------------------------- terrain
+/**
+ * Two ranges of faceted mountains (lit left face, shaded right face, snow caps with a
+ * jagged hem), then rolling snow hills that get lighter toward the viewer. All flat paint.
+ */
+function drawTerrain(c: CanvasRenderingContext2D, id: string, sky: string, b: Bounds, horizon: number, night: boolean) {
+  const width = b.right - b.left;
+  const rand = rng(hash(`terrain:${id}:${Math.round(width)}`));
+  const ink = night ? '#8da0c0' : '#6f93a8';
+  const deep = night ? '#3d4f74' : '#567a92';
+  const ranges = [
+    { lit: mix(sky, ink, night ? 0.3 : 0.26), shade: mix(sky, deep, night ? 0.3 : 0.36), height: [90, 138], base: horizon + 6, gap: 300 },
+    { lit: mix(sky, ink, night ? 0.5 : 0.48), shade: mix(sky, deep, night ? 0.55 : 0.6), height: [38, 70], base: horizon + 10, gap: 210 },
+  ];
+  const snowLit = night ? '#d7e2ef' : '#f7faf9';
+  for (const range of ranges) {
+    const snowShade = mix(snowLit, range.shade, 0.38);
+    let x = b.left - 40 - rand() * 60;
+    while (x < b.right + 40) {
+      const h = range.height[0] + rand() * (range.height[1] - range.height[0]);
+      const hw = h * (1.25 + rand() * 0.55);
+      mountain(c, x, range.base, h, hw, hw * (0.85 + rand() * 0.4), rand, range.lit, range.shade, snowLit, snowShade);
+      x += range.gap * (0.65 + rand() * 0.7);
+    }
+  }
+  // rolling snow hills, back to front
+  const hills = night
+    ? [['#a9bbd0', horizon - 22, 20], ['#c5d5e2', horizon - 6, 14], ['#d9e7ed', horizon + 4, 7]]
+    : [['#cadde3', horizon - 24, 20], ['#dde9eb', horizon - 7, 14], ['#edf4f2', horizon + 4, 7]];
+  for (const [color, top, amp] of hills as Array<[string, number, number]>) rolling(c, b, top, amp, rand, color);
+  // a soft lighter drift along the very front
+  rolling(c, b, b.bottom - 70, 14, rand, night ? '#e6eef3' : '#f8fbf6');
+}
+
+function mountain(
+  c: CanvasRenderingContext2D, px: number, base: number, h: number, hwL: number, hwR: number,
+  rand: () => number, lit: string, shade: string, snowLit: string, snowShade: string,
+) {
+  const py = base - h, tip = 0.07;
+  const L: [number, number] = [px - hwL, base], R: [number, number] = [px + hwR, base];
+  const onLeft = (t: number): [number, number] => [px - hwL * t, py + h * t];
+  const onRight = (t: number): [number, number] => [px + hwR * t, py + h * t];
+  const outline = () => {
+    c.beginPath();
+    c.moveTo(...L);
+    c.lineTo(...onLeft(tip));
+    c.quadraticCurveTo(px, py - h * 0.01, ...onRight(tip));
+    c.lineTo(...R);
+    c.closePath();
+  };
+  // the ridge that splits lit and shade wanders a little on its way down
+  const ridge: Array<[number, number]> = [[px, py - 2]];
+  for (const t of [0.3, 0.55, 0.8]) ridge.push([px + hwR * (0.05 + (rand() - 0.4) * 0.12) * t * 2, py + h * t]);
+  ridge.push([px + hwR * 0.22, base]);
+  // snow cap with a jagged hem
+  const capT = 0.28 + rand() * 0.1;
+  const cap = () => {
+    c.beginPath();
+    c.moveTo(...onLeft(capT));
+    c.lineTo(...onLeft(tip));
+    c.quadraticCurveTo(px, py - h * 0.01, ...onRight(tip));
+    c.lineTo(...onRight(capT));
+    const [x0, y0] = onLeft(capT), [x1, y1] = onRight(capT);
+    const teeth = 4;
+    for (let i = teeth * 2 - 1; i >= 1; i--) {
+      const f = i / (teeth * 2), down = i % 2 ? h * (0.06 + rand() * 0.05) : 0;
+      c.lineTo(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f + down);
+    }
+    c.closePath();
+  };
+  outline(); c.fillStyle = lit; c.fill();
+  cap(); c.fillStyle = snowLit; c.fill();
+  c.save();
+  c.beginPath();
+  c.moveTo(px, py - 4);
+  for (const p of ridge) c.lineTo(...p);
+  c.lineTo(R[0] + 4, base + 4);
+  c.lineTo(R[0] + 4, py - 4);
+  c.closePath();
+  c.clip();
+  outline(); c.fillStyle = shade; c.fill();
+  cap(); c.fillStyle = snowShade; c.fill();
+  c.restore();
+}
+
+/** A smooth hill line across the whole width (midpoint quadratic curves), filled to the bottom. */
+function rolling(c: CanvasRenderingContext2D, b: Bounds, top: number, amp: number, rand: () => number, color: string) {
+  const width = b.right - b.left;
+  const n = Math.max(4, Math.round(width / 260));
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i <= n; i++) pts.push([b.left - 30 + (width + 60) * i / n, top + (rand() - 0.5) * 2 * amp]);
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+  }
+  c.lineTo(...pts[pts.length - 1]);
+  c.lineTo(b.right + 30, b.bottom + 10);
+  c.lineTo(b.left - 30, b.bottom + 10);
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
 }
 
 const sx = (x: number, y: number) => (x - y) * HALF_W;
