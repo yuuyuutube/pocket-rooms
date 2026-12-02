@@ -1,0 +1,447 @@
+/**
+ * Pixi room scene. Pure view: it receives fully resolved data and draws it.
+ * Layers (back to front): backdrop, grid, floor highlights, rugs, floor shadows,
+ * depth-sorted furniture, overlay highlights.
+ */
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { ENGINE, HALF_H, HALF_W } from '../engine/config';
+import { depthSort, type SortItem } from '../engine/depthSort';
+import type { AABB } from '../engine/geometry';
+import { isFlatWallItem } from '../engine/geometry';
+import { clamp, gridToScreen, type Vec2 } from '../engine/iso';
+import type { ResolvedInstance, ResolvedMap } from '../engine/resolve';
+import type { RoomData } from '../model/types';
+import { backdropBounds, renderBackdrop } from './backdrop';
+import { TextureStore, type SpriteArt } from './textures';
+
+export interface Highlight {
+  kind: 'box' | 'cells' | 'wall';
+  box?: AABB;
+  cells?: Array<[number, number]>;
+  wall?: 'left' | 'right';
+  valid: boolean;
+}
+
+export interface SceneInput {
+  room: RoomData;
+  resolved: ResolvedMap;
+  showGrid: boolean;
+  selection: string | null;
+  ghostIds: Set<string>;
+  ghostValid: boolean;
+  highlights: Highlight[];
+  /** Hide one subtree entirely (unused for now, kept for drag variants). */
+  hidden?: Set<string>;
+}
+
+interface ItemView {
+  key: string;
+  root: Container;
+  sprite: Sprite;
+  shadow?: Sprite;
+  art?: SpriteArt;
+  res: ResolvedInstance;
+}
+
+const SHADOW_RES = 2;
+const ACCENT = 0xf2788f;
+const OK = 0x58c49a;
+const BAD = 0xf05d6c;
+
+export class RoomScene {
+  app = new Application();
+  textures = new TextureStore();
+  world = new Container();
+  private backdrop = new Sprite(Texture.EMPTY);
+  private grid = new Graphics();
+  private floorFx = new Graphics();
+  private rugLayer = new Container();
+  private shadowLayer = new Container();
+  private itemLayer = new Container();
+  private overlayFx = new Graphics();
+  private views = new Map<string, ItemView>();
+  private shadowTex = new Map<string, Texture>();
+  private backdropKey = '';
+  private drawOrder: string[] = [];
+  private rugOrder: string[] = [];
+  private last?: SceneInput;
+  private onNeedRender: () => void = () => {};
+  /** Texture keys with a pending load callback (one callback per key, never per update). */
+  private waiting = new Set<string>();
+  private renderQueued = false;
+
+  /** Coalesces async re-render requests (texture arrivals) into one per frame. */
+  private requestRender() {
+    if (this.renderQueued) return;
+    this.renderQueued = true;
+    requestAnimationFrame(() => {
+      this.renderQueued = false;
+      this.onNeedRender();
+    });
+  }
+  ready = false;
+  resolution: number = ENGINE.spriteResolution;
+
+  async init(host: HTMLElement, onNeedRender: () => void) {
+    this.onNeedRender = onNeedRender;
+    await this.app.init({
+      resizeTo: host,
+      backgroundAlpha: 0,
+      antialias: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+      preference: 'webgl',
+    });
+    host.appendChild(this.app.canvas);
+    this.app.canvas.style.touchAction = 'none';
+    this.world.addChild(this.backdrop, this.grid, this.floorFx, this.rugLayer, this.shadowLayer, this.itemLayer, this.overlayFx);
+    this.app.stage.addChild(this.world);
+    this.ready = true;
+  }
+
+  get canvas() { return this.app.canvas; }
+
+  /** Draw order of non-rug items (used for surface hit tests). */
+  get order() { return this.drawOrder; }
+
+  update(input: SceneInput) {
+    if (!this.ready) return;
+    this.last = input;
+    const { room } = input;
+    const bkey = JSON.stringify([room.size, room.floorData.tiles, room.wallData]) + this.resolution;
+    if (bkey !== this.backdropKey) {
+      this.backdropKey = bkey;
+      const bb = backdropBounds(room);
+      const bres = Math.max(1, Math.min(this.resolution, 8192 / (bb.right - bb.left), 8192 / (bb.bottom - bb.top)));
+      const bd = renderBackdrop(room, bres);
+      const old = this.backdrop.texture;
+      this.backdrop.texture = Texture.from(bd.canvas);
+      if (old !== Texture.EMPTY) old.destroy(true);
+      this.backdrop.position.set(bd.originX, bd.originY);
+      this.backdrop.scale.set(1 / bd.res);
+    }
+    this.drawGrid(room, input.showGrid);
+    this.syncItems(input);
+    this.drawHighlights(input);
+  }
+
+  private drawGrid(room: RoomData, show: boolean) {
+    const g = this.grid;
+    g.clear();
+    if (!show) return;
+    const { w, d } = room.size;
+    for (let x = 0; x <= w; x++) {
+      const a = gridToScreen(x, 0);
+      const b = gridToScreen(x, d);
+      g.moveTo(a.x, a.y).lineTo(b.x, b.y);
+    }
+    for (let y = 0; y <= d; y++) {
+      const a = gridToScreen(0, y);
+      const b = gridToScreen(w, y);
+      g.moveTo(a.x, a.y).lineTo(b.x, b.y);
+    }
+    g.stroke({ width: 1, color: 0x7a5538, alpha: 0.2 });
+  }
+
+  private sortBox(r: ResolvedInstance): AABB {
+    if (r.def.placementType === 'wall' && isFlatWallItem(r.def)) {
+      return r.wall === 'right' ? { ...r.box, y0: 0, y1: 0 } : { ...r.box, x0: 0, x1: 0 };
+    }
+    return r.box;
+  }
+
+  private syncItems(input: SceneInput) {
+    const { resolved } = input;
+    const alive = new Set<string>();
+    const items: SortItem[] = [];
+    const rugs: ResolvedInstance[] = [];
+    const onHiddenWall = (r: ResolvedInstance | undefined): boolean => {
+      for (let i = 0; r && i < 32; i++) {
+        if (r.wall) return !(r.wall === 'left' ? input.room.wallData.left.visible : input.room.wallData.right.visible);
+        r = r.parentId ? resolved.get(r.parentId) : undefined;
+      }
+      return false;
+    };
+    for (const r of resolved.values()) {
+      if (input.hidden?.has(r.inst.instanceId)) continue;
+      if (onHiddenWall(r)) continue;
+      alive.add(r.inst.instanceId);
+      if (r.def.placementType === 'rug' && !r.parentId) { rugs.push(r); continue; }
+      const anc: string[] = [];
+      let p = r.parentId;
+      while (p && anc.length < 16) {
+        anc.push(p);
+        p = resolved.get(p)?.parentId;
+      }
+      items.push({ id: r.inst.instanceId, box: this.sortBox(r), ancestors: anc });
+    }
+    this.drawOrder = depthSort(items);
+    rugs.sort((a, b) => a.box.x0 + a.box.y0 - (b.box.x0 + b.box.y0));
+    this.rugOrder = rugs.map((r) => r.inst.instanceId);
+
+    for (const [id, v] of this.views) {
+      if (!alive.has(id)) {
+        v.root.destroy({ children: true });
+        v.shadow?.destroy();
+        this.views.delete(id);
+      }
+    }
+
+    const place = (id: string, parent: Container, z: number) => {
+      const r = resolved.get(id)!;
+      const rot = r.absRot;
+      const variant = r.inst.variant;
+      const key = `${r.def.id}@${r.def.updatedAt}|${variant}|${rot}|${this.resolution}`;
+      let v = this.views.get(id);
+      if (!v) {
+        const root = new Container();
+        const sprite = new Sprite(Texture.EMPTY);
+        root.addChild(sprite);
+        v = { key: '', root, sprite, res: r };
+        this.views.set(id, v);
+      }
+      v.res = r;
+      if (v.key !== key || !v.art) {
+        const art = this.textures.get(r.def, variant, rot, this.resolution);
+        if (art) {
+          v.art = art;
+          v.key = key;
+          v.sprite.texture = art.texture;
+          v.sprite.scale.set(art.width / art.texture.width, art.height / art.texture.height);
+          v.sprite.position.set(-art.anchorX, -art.anchorY);
+        } else {
+          // keep showing the previous art (if any) until the new texture is ready: no flicker
+          if (!v.art) v.sprite.texture = Texture.EMPTY;
+          const lk = this.textures.key(r.def, variant, rot, this.resolution);
+          if (!this.waiting.has(lk)) {
+            this.waiting.add(lk);
+            void this.textures.load(r.def, variant, rot, this.resolution).then((a) => {
+              this.waiting.delete(lk);
+              if (a) this.requestRender();
+            });
+          }
+        }
+      }
+      // anchor = footprint centre at the base height (wall items: centre of their footprint)
+      const s = gridToScreen((r.box.x0 + r.box.x1) / 2, (r.box.y0 + r.box.y1) / 2, r.box.z0);
+      v.root.position.set(s.x, s.y);
+      const ghost = input.ghostIds.has(id);
+      v.root.alpha = ghost ? 0.72 : 1;
+      v.sprite.tint = ghost && !input.ghostValid ? 0xff9a9a : 0xffffff;
+      if (v.root.parent !== parent) parent.addChild(v.root);
+      v.root.zIndex = z;
+      this.syncShadow(v, r, ghost);
+    };
+
+    this.rugOrder.forEach((id, i) => place(id, this.rugLayer, i));
+    this.drawOrder.forEach((id, i) => place(id, this.itemLayer, i));
+    this.rugLayer.sortChildren();
+    this.itemLayer.sortChildren();
+  }
+
+  private syncShadow(v: ItemView, r: ResolvedInstance, ghost: boolean) {
+    const wants = r.def.placementType === 'floor' && r.def.collisionType !== 'none' && !r.missing;
+    if (!wants) {
+      if (v.shadow) { v.shadow.destroy(); v.shadow = undefined; }
+      return;
+    }
+    const fw = r.box.x1 - r.box.x0;
+    const fd = r.box.y1 - r.box.y0;
+    const tex = this.shadowTexture(fw, fd);
+    if (!v.shadow) {
+      v.shadow = new Sprite(tex);
+      v.shadow.anchor.set(0.5);
+      v.shadow.scale.set(1 / SHADOW_RES);
+    }
+    v.shadow.texture = tex;
+    const c = gridToScreen((r.box.x0 + r.box.x1) / 2, (r.box.y0 + r.box.y1) / 2, r.box.z0);
+    v.shadow.alpha = ghost ? 0.5 : 1;
+    if (r.parentId) {
+      // stacked items carry their shadow with them, under their own sprite
+      if (v.shadow.parent !== v.root) v.root.addChildAt(v.shadow, 0);
+      v.shadow.position.set(0, 0);
+    } else {
+      if (v.shadow.parent !== this.shadowLayer) this.shadowLayer.addChild(v.shadow);
+      v.shadow.position.set(c.x, c.y);
+    }
+  }
+
+  private shadowTexture(fw: number, fd: number): Texture {
+    const key = `${fw.toFixed(3)}x${fd.toFixed(3)}`;
+    let t = this.shadowTex.get(key);
+    if (t) return t;
+    const small = fw < 1 && fd < 1;
+    const k = small ? 0.62 : 0.86;
+    const res = SHADOW_RES;
+    const blur = small ? 3 : 6;
+    const wpx = (fw + fd) * HALF_W * k;
+    const hpx = (fw + fd) * HALF_H * k;
+    const pad = blur * 3;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil((wpx + pad * 2) * res);
+    c.height = Math.ceil((hpx + pad * 2) * res);
+    const ctx = c.getContext('2d')!;
+    ctx.scale(res, res);
+    ctx.translate(pad + wpx / 2, pad + hpx / 2);
+    const P = (x: number, y: number) => ({ x: (x - y) * HALF_W * k, y: (x + y) * HALF_H * k });
+    const pts = [P(-fw / 2, -fd / 2), P(fw / 2, -fd / 2), P(fw / 2, fd / 2), P(-fw / 2, fd / 2)];
+    ctx.filter = `blur(${blur}px)`;
+    ctx.fillStyle = 'rgba(70,40,60,0.26)';
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+    t = Texture.from(c);
+    this.shadowTex.set(key, t);
+    return t;
+  }
+
+  private drawHighlights(input: SceneInput) {
+    const f = this.floorFx;
+    const o = this.overlayFx;
+    f.clear();
+    o.clear();
+
+    const diamond = (g: Graphics, b: AABB, z: number) => {
+      const pts = [gridToScreen(b.x0, b.y0, z), gridToScreen(b.x1, b.y0, z), gridToScreen(b.x1, b.y1, z), gridToScreen(b.x0, b.y1, z)];
+      g.poly(pts.flatMap((p) => [p.x, p.y]));
+    };
+    for (const h of input.highlights) {
+      const color = h.valid ? OK : BAD;
+      if (h.kind === 'cells' && h.cells) {
+        for (const [x, y] of h.cells) {
+          diamond(f, { x0: x, y0: y, z0: 0, x1: x + 1, y1: y + 1, z1: 0 }, 0);
+          f.fill({ color: 0xffffff, alpha: 0.28 }).stroke({ width: 1.5, color: ACCENT, alpha: 0.8 });
+        }
+      } else if (h.kind === 'box' && h.box) {
+        const g = h.box.z0 > 0.01 ? o : f;
+        diamond(g, h.box, h.box.z0);
+        g.fill({ color, alpha: 0.28 }).stroke({ width: 2, color, alpha: 0.9 });
+      } else if (h.kind === 'wall' && h.wall && h.box) {
+        const b = h.box;
+        const pts = h.wall === 'right'
+          ? [gridToScreen(b.x0, 0, b.z0), gridToScreen(b.x1, 0, b.z0), gridToScreen(b.x1, 0, b.z1), gridToScreen(b.x0, 0, b.z1)]
+          : [gridToScreen(0, b.y0, b.z0), gridToScreen(0, b.y1, b.z0), gridToScreen(0, b.y1, b.z1), gridToScreen(0, b.y0, b.z1)];
+        o.poly(pts.flatMap((p) => [p.x, p.y])).fill({ color, alpha: 0.18 }).stroke({ width: 2, color, alpha: 0.85 });
+      }
+    }
+    const sel = input.selection ? input.resolved.get(input.selection) : undefined;
+    if (sel && !input.ghostIds.has(sel.inst.instanceId)) {
+      const b = sel.box;
+      if (sel.wall) {
+        const pts = sel.wall === 'right'
+          ? [gridToScreen(b.x0, 0, b.z0), gridToScreen(b.x1, 0, b.z0), gridToScreen(b.x1, 0, b.z1), gridToScreen(b.x0, 0, b.z1)]
+          : [gridToScreen(0, b.y0, b.z0), gridToScreen(0, b.y1, b.z0), gridToScreen(0, b.y1, b.z1), gridToScreen(0, b.y0, b.z1)];
+        o.poly(pts.flatMap((p) => [p.x, p.y])).stroke({ width: 2.5, color: ACCENT, alpha: 0.95 });
+      } else {
+        const g = sel.box.z0 > 0.01 ? o : f;
+        diamond(g, b, b.z0);
+        g.fill({ color: ACCENT, alpha: 0.16 }).stroke({ width: 2.5, color: ACCENT, alpha: 0.95 });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ picking
+  /** Topmost instance under a world point (pixel accurate). */
+  pick(p: Vec2, filter?: (id: string) => boolean): string | undefined {
+    const tryList = (ids: string[]) => {
+      for (let i = ids.length - 1; i >= 0; i--) {
+        const id = ids[i];
+        if (filter && !filter(id)) continue;
+        const v = this.views.get(id);
+        if (!v?.art || !v.root.visible) continue;
+        const lx = p.x - v.root.position.x + v.art.anchorX;
+        const ly = p.y - v.root.position.y + v.art.anchorY;
+        if (lx < 0 || ly < 0 || lx >= v.art.width || ly >= v.art.height) continue;
+        const mx = Math.floor(lx * v.art.maskScale);
+        const my = Math.floor(ly * v.art.maskScale);
+        if (v.art.mask[my * v.art.maskW + mx] > 40) return id;
+      }
+      return undefined;
+    };
+    return tryList(this.drawOrder) ?? tryList(this.rugOrder);
+  }
+
+  /** Screen (client) rect of an instance, for floating UI. */
+  instanceClientRect(id: string): DOMRect | undefined {
+    const v = this.views.get(id);
+    if (!v?.art) return undefined;
+    const tl = this.worldToClient({ x: v.root.position.x - v.art.anchorX, y: v.root.position.y - v.art.anchorY });
+    const br = this.worldToClient({ x: v.root.position.x - v.art.anchorX + v.art.width, y: v.root.position.y - v.art.anchorY + v.art.height });
+    return new DOMRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+  }
+
+  // ------------------------------------------------------------ camera
+  get zoom() { return this.world.scale.x; }
+
+  clientToWorld(cx: number, cy: number): Vec2 {
+    const r = this.app.canvas.getBoundingClientRect();
+    return { x: (cx - r.left - this.world.x) / this.zoom, y: (cy - r.top - this.world.y) / this.zoom };
+  }
+
+  worldToClient(p: Vec2): Vec2 {
+    const r = this.app.canvas.getBoundingClientRect();
+    return { x: p.x * this.zoom + this.world.x + r.left, y: p.y * this.zoom + this.world.y + r.top };
+  }
+
+  zoomAt(cx: number, cy: number, factor: number) {
+    const r = this.app.canvas.getBoundingClientRect();
+    const before = this.clientToWorld(cx, cy);
+    const z = clamp(this.zoom * factor, ENGINE.minZoom, ENGINE.maxZoom);
+    this.world.scale.set(z);
+    this.world.x = cx - r.left - before.x * z;
+    this.world.y = cy - r.top - before.y * z;
+  }
+
+  panBy(dx: number, dy: number) {
+    this.world.x += dx;
+    this.world.y += dy;
+  }
+
+  /** Fit the whole room inside the viewport, leaving room for UI chrome. */
+  fit(room: RoomData, insets = { top: 64, bottom: 24, left: 16, right: 16 }) {
+    const b = backdropBounds(room);
+    const vw = this.app.screen.width - insets.left - insets.right;
+    const vh = this.app.screen.height - insets.top - insets.bottom;
+    const z = clamp(Math.min(vw / (b.right - b.left), vh / (b.bottom - b.top)), ENGINE.minZoom, 1.6);
+    this.world.scale.set(z);
+    this.world.x = insets.left + vw / 2 - ((b.left + b.right) / 2) * z;
+    this.world.y = insets.top + vh / 2 - ((b.top + b.bottom) / 2) * z;
+  }
+
+  rerender() {
+    if (this.last) this.update(this.last);
+  }
+
+  /** Room bounds in world px including furniture overflow. */
+  contentBounds(): { left: number; top: number; right: number; bottom: number } | undefined {
+    if (!this.last) return undefined;
+    const b = backdropBounds(this.last.room);
+    for (const v of this.views.values()) {
+      if (!v.art) continue;
+      const x0 = v.root.position.x - v.art.anchorX;
+      const y0 = v.root.position.y - v.art.anchorY;
+      b.left = Math.min(b.left, x0);
+      b.top = Math.min(b.top, y0);
+      b.right = Math.max(b.right, x0 + v.art.width);
+      b.bottom = Math.max(b.bottom, y0 + v.art.height);
+    }
+    return b;
+  }
+
+  /** Hide editing aids (grid, highlights) for photos. */
+  get editAidsVisible() { return this.grid.visible; }
+
+  setEditAidsVisible(on: boolean) {
+    this.grid.visible = on;
+    this.floorFx.visible = on;
+    this.overlayFx.visible = on;
+  }
+
+  /** Waits until every texture of the current room is loaded. */
+  async whenLoaded(res: number = this.resolution) {
+    if (!this.last) return;
+    await Promise.all([...this.last.resolved.values()].map((r) => this.textures.load(r.def, r.inst.variant, r.absRot, res)));
+  }
+}
+

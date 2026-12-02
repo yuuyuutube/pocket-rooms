@@ -1,0 +1,848 @@
+/**
+ * ROOM STUDIO controller. Owns the editing state machine and is the only place that
+ * mutates the current room. The scene (Pixi) and UI (Preact) are views of its state.
+ */
+import { ENGINE } from '../engine/config';
+import { gridToScreen, screenToGrid, screenToWall, type Vec2 } from '../engine/iso';
+import { nearestRotation } from '../engine/geometry';
+import {
+  computeDrop, floorTarget, resolveCandidate, roomShape, surfaceTarget, validatePlacement,
+  applyDrop, type DropTarget,
+} from '../engine/placement';
+import { resolveRoom, resolvedSurfaces, subtreeIds, type ResolvedMap, type ResolvedInstance } from '../engine/resolve';
+import {
+  History, addInstances, cloneSubtree, createRoom, fillFloor, newId, removeInstances, replaceInstance,
+  resizeRoom, setFloorTiles, setWallVisible, setWallpaper,
+} from '../model/room';
+import type { FurnitureDefinition, FurnitureInstance, RoomData, Rotation } from '../model/types';
+import type { FurnitureCatalog } from '../data/catalog';
+import { prefs, roomsRepo, type RoomMeta } from '../data/repo';
+import type { Highlight, RoomScene } from '../render/scene';
+
+export type Mode = 'edit' | 'view';
+export type FloorBrush = 'brush' | 'rect' | 'fill';
+export type Tool =
+  | { kind: 'select' }
+  | { kind: 'place'; defId: string; variant?: string; rotation: Rotation }
+  | { kind: 'floor'; material: string; brush: FloorBrush }
+  | { kind: 'wallpaper'; material: string };
+
+export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
+
+export interface StudioState {
+  room: RoomData;
+  mode: Mode;
+  tool: Tool;
+  selection: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  save: SaveStatus;
+  rooms: RoomMeta[];
+  favorites: string[];
+  recents: string[];
+  showGrid: boolean;
+  photo: boolean;
+  dragging: boolean;
+  /** Increments when a placement is rejected (UI can shake). */
+  bump: number;
+  /** Increments when the camera moves (floating UI repositions). */
+  viewTick: number;
+}
+
+export interface UiBridge {
+  confirm(opts: { message: string; ok: string; danger?: boolean }): Promise<boolean>;
+  toast(msg: string): void;
+}
+
+type Drag =
+  | { kind: 'pending'; id: string; start: Vec2 }
+  | { kind: 'move'; rootId: string; ids: Set<string>; base: ResolvedMap; startRoom: RoomData; rotation: Rotation; grab: Vec2; target?: DropTarget; valid: boolean }
+  | { kind: 'place'; pressed: boolean; target?: DropTarget; valid: boolean; instId: string }
+  | { kind: 'paint'; start: [number, number]; cells: Map<string, [number, number]>; last?: [number, number] };
+
+const DRAG_START_PX = 6;
+
+export class Studio {
+  state: StudioState;
+  private history = new History();
+  private listeners = new Set<() => void>();
+  private drag?: Drag;
+  /** Room currently displayed (committed room or a live preview). */
+  private display?: { room: RoomData; resolved: ResolvedMap; ghost: Set<string>; valid: boolean; highlights: Highlight[] };
+  private resolvedCache?: { room: RoomData; map: ResolvedMap };
+  private saveTimer?: number;
+  private hoverPoint?: Vec2;
+
+  constructor(public catalog: FurnitureCatalog, public scene: RoomScene, public ui: UiBridge, room: RoomData) {
+    this.state = {
+      room, mode: 'edit', tool: { kind: 'select' }, selection: null, canUndo: false, canRedo: false,
+      save: 'saved', rooms: [], favorites: [], recents: [], showGrid: true, photo: false, dragging: false, bump: 0, viewTick: 0,
+    };
+  }
+
+  // ------------------------------------------------------------------ plumbing
+  subscribe(fn: () => void) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private set(patch: Partial<StudioState>) {
+    this.state = { ...this.state, ...patch };
+    this.emit();
+  }
+
+  emit() {
+    this.renderScene();
+    for (const l of this.listeners) l();
+  }
+
+  resolved(room = this.state.room): ResolvedMap {
+    if (this.resolvedCache?.room === room) return this.resolvedCache.map;
+    const map = resolveRoom(room, this.catalog);
+    if (room === this.state.room) this.resolvedCache = { room, map };
+    return map;
+  }
+
+  renderScene() {
+    const d = this.display;
+    const room = d?.room ?? this.state.room;
+    this.scene.update({
+      room,
+      resolved: d?.resolved ?? this.resolved(),
+      showGrid: this.state.mode === 'edit' && this.state.showGrid && !this.state.photo,
+      selection: this.state.mode === 'edit' && !this.state.photo ? this.state.selection : null,
+      ghostIds: d?.ghost ?? new Set(),
+      ghostValid: d?.valid ?? true,
+      highlights: d?.highlights ?? [],
+    });
+  }
+
+  /** Screen space covered by UI chrome; the App keeps this up to date. */
+  insets: () => { top: number; bottom: number; left: number; right: number } = () => ({ top: 72, bottom: 24, left: 16, right: 16 });
+
+  fitView() {
+    this.scene.fit(this.state.room, this.insets());
+    this.viewChanged();
+  }
+
+  viewChanged() {
+    this.state = { ...this.state, viewTick: this.state.viewTick + 1 };
+    for (const l of this.listeners) l();
+  }
+
+  /** Commit a new room version with undo. */
+  private commit(next: RoomData, opts: { keepSelection?: boolean } = {}) {
+    const prev = this.state.room;
+    this.history.push(prev);
+    next = { ...next, updatedAt: Date.now() };
+    const sel = opts.keepSelection !== false && this.state.selection && next.furnitureInstances.some((i) => i.instanceId === this.state.selection) ? this.state.selection : null;
+    this.display = undefined;
+    this.set({ room: next, selection: sel, canUndo: this.history.canUndo, canRedo: this.history.canRedo, save: 'dirty' });
+    this.scheduleSave();
+  }
+
+  private scheduleSave() {
+    window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => void this.saveNow(), 700);
+  }
+
+  async saveNow() {
+    window.clearTimeout(this.saveTimer);
+    const room = this.state.room;
+    this.set({ save: 'saving' });
+    try {
+      await roomsRepo.put(room);
+      await prefs.setLastRoom(room.id);
+      if (this.state.room === room) this.set({ save: 'saved' });
+      await this.refreshRooms();
+    } catch (e) {
+      console.error(e);
+      this.set({ save: 'error' });
+    }
+  }
+
+  async refreshRooms() {
+    this.set({ rooms: await roomsRepo.list() });
+  }
+
+  async loadPrefs() {
+    const [favorites, recents] = await Promise.all([prefs.favorites(), prefs.recents()]);
+    this.set({ favorites, recents });
+  }
+
+  // ------------------------------------------------------------------ modes & tools
+  setMode(mode: Mode) {
+    this.cancel();
+    this.set({ mode, tool: { kind: 'select' }, selection: mode === 'view' ? null : this.state.selection });
+  }
+
+  setPhoto(photo: boolean) {
+    this.cancel();
+    this.set({ photo, selection: null, tool: { kind: 'select' } });
+  }
+
+  toggleGrid() {
+    this.set({ showGrid: !this.state.showGrid });
+  }
+
+  setTool(tool: Tool) {
+    this.cancel();
+    this.set({ tool, selection: tool.kind === 'select' ? this.state.selection : null });
+    if (tool.kind === 'place' && this.hoverPoint) this.hover(this.hoverPoint);
+  }
+
+  /** Inventory click: start (continuous) placing a definition. */
+  startPlacing(defId: string, variant?: string) {
+    const t = this.state.tool;
+    if (t.kind === 'place' && t.defId === defId && t.variant === variant) {
+      this.setTool({ kind: 'select' });
+      return;
+    }
+    const def = this.catalog.get(defId);
+    if (!def) return;
+    const rotation = def.placementType === 'wall' ? 0 : t.kind === 'place' ? t.rotation : 0;
+    this.setTool({ kind: 'place', defId, variant: variant ?? def.variants[0]?.id, rotation: nearestRotation(def, rotation) });
+  }
+
+  /** Like startPlacing but never toggles off (inventory drag & drop). */
+  ensurePlacing(defId: string, variant?: string) {
+    const t = this.state.tool;
+    if (t.kind === 'place' && t.defId === defId) return;
+    this.startPlacing(defId, variant);
+  }
+
+  /** Id of the last instance created by the place tool. */
+  lastPlacedId?: string;
+
+  setPlaceVariant(variant: string) {
+    const t = this.state.tool;
+    if (t.kind !== 'place') return;
+    this.state = { ...this.state, tool: { ...t, variant } };
+    if (this.drag?.kind === 'place' && this.hoverPoint) this.updatePlace(this.hoverPoint);
+    else this.emit();
+  }
+
+  toggleFavorite(defId: string) {
+    const fav = this.state.favorites.includes(defId) ? this.state.favorites.filter((x) => x !== defId) : [defId, ...this.state.favorites];
+    this.set({ favorites: fav });
+    void prefs.setFavorites(fav);
+  }
+
+  private touchRecent(defId: string) {
+    const rec = [defId, ...this.state.recents.filter((x) => x !== defId)].slice(0, 24);
+    this.state = { ...this.state, recents: rec };
+    void prefs.setRecents(rec);
+  }
+
+  select(id: string | null) {
+    this.set({ selection: id });
+  }
+
+  /** Esc: cancel the current gesture, then the current tool, then the selection. */
+  cancel() {
+    const had = !!this.drag || !!this.display;
+    this.drag = undefined;
+    this.display = undefined;
+    if (had) {
+      this.set({ dragging: false });
+      return true;
+    }
+    return false;
+  }
+
+  escape() {
+    // a hover-only ghost is not a gesture: Esc leaves the tool directly
+    const hoverGhost = this.drag?.kind === 'place' && !this.drag.pressed;
+    if (!hoverGhost && this.cancel()) return;
+    if (this.state.tool.kind !== 'select') return this.setTool({ kind: 'select' });
+    if (this.state.selection) this.select(null);
+  }
+
+  // ------------------------------------------------------------------ history
+  undo() {
+    this.cancel();
+    const prev = this.history.undo(this.state.room);
+    if (!prev) return;
+    this.set({ room: prev, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(prev), save: 'dirty' });
+    this.scheduleSave();
+  }
+
+  redo() {
+    this.cancel();
+    const next = this.history.redo(this.state.room);
+    if (!next) return;
+    this.set({ room: next, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(next), save: 'dirty' });
+    this.scheduleSave();
+  }
+
+  private keepSel(room: RoomData) {
+    const s = this.state.selection;
+    return s && room.furnitureInstances.some((i) => i.instanceId === s) ? s : null;
+  }
+
+  // ------------------------------------------------------------------ pointer input
+  /** Returns 'pan' when the gesture should move the camera instead. */
+  pointerDown(p: Vec2, info: { touch: boolean }): 'drag' | 'pan' {
+    if (this.state.mode === 'view' || this.state.photo) return 'pan';
+    const tool = this.state.tool;
+    if (tool.kind === 'place') {
+      this.drag = { kind: 'place', pressed: true, valid: false, instId: newId('fi') };
+      this.updatePlace(p);
+      return 'drag';
+    }
+    if (tool.kind === 'floor') {
+      const cell = this.cellAt(p);
+      if (!cell) return 'pan';
+      if (tool.brush === 'fill') {
+        this.commit(fillFloor(this.state.room, tool.material));
+        return 'drag';
+      }
+      this.drag = { kind: 'paint', start: cell, cells: new Map([[cell.join(','), cell]]), last: cell };
+      this.updatePaint(cell);
+      return 'drag';
+    }
+    if (tool.kind === 'wallpaper') {
+      const side = this.wallAt(p);
+      if (!side) return 'pan';
+      this.commit(setWallpaper(this.state.room, side, tool.material));
+      return 'drag';
+    }
+    const hit = this.scene.pick(p);
+    if (!hit) return 'pan';
+    this.drag = { kind: 'pending', id: hit, start: p };
+    void info;
+    return 'drag';
+  }
+
+  pointerMove(p: Vec2, clientDist: number) {
+    const d = this.drag;
+    if (!d) return;
+    if (d.kind === 'pending') {
+      if (clientDist < DRAG_START_PX) return;
+      this.beginMove(d.id, d.start);
+      this.updateMove(p);
+      return;
+    }
+    if (d.kind === 'move') this.updateMove(p);
+    else if (d.kind === 'place') this.updatePlace(p);
+    else if (d.kind === 'paint') {
+      const cell = this.cellAt(p, true);
+      if (cell) this.updatePaint(cell);
+    }
+  }
+
+  pointerUp(p: Vec2, info: { touch: boolean }) {
+    const d = this.drag;
+    if (!d) return;
+    if (d.kind === 'pending') {
+      this.drag = undefined;
+      this.select(d.id);
+      return;
+    }
+    if (d.kind === 'move') {
+      this.updateMove(p);
+      this.finishMove();
+      return;
+    }
+    if (d.kind === 'place') {
+      this.updatePlace(p);
+      this.finishPlace(info.touch);
+      return;
+    }
+    if (d.kind === 'paint') {
+      const room = this.display?.room;
+      this.drag = undefined;
+      this.display = undefined;
+      if (room) this.commit({ ...this.state.room, floorData: room.floorData });
+      else this.emit();
+    }
+  }
+
+  /** Mouse hover without buttons (desktop ghost preview). */
+  hover(p: Vec2) {
+    this.hoverPoint = p;
+    if (this.state.mode !== 'edit') return;
+    const tool = this.state.tool;
+    if (tool.kind === 'place') {
+      if (!this.drag || this.drag.kind !== 'place') this.drag = { kind: 'place', pressed: false, valid: false, instId: newId('fi') };
+      this.updatePlace(p);
+    } else if (tool.kind === 'floor' && !this.drag) {
+      const cell = this.cellAt(p);
+      this.display = cell
+        ? { room: this.state.room, resolved: this.resolved(), ghost: new Set(), valid: true, highlights: [{ kind: 'cells', cells: tool.brush === 'fill' ? this.allCells() : [cell], valid: true }] }
+        : undefined;
+      this.renderScene();
+    } else if (tool.kind === 'wallpaper') {
+      const side = this.wallAt(p);
+      const room = this.state.room;
+      this.display = side
+        ? {
+            room, resolved: this.resolved(), ghost: new Set(), valid: true,
+            highlights: [{ kind: 'wall', wall: side, valid: true, box: side === 'right' ? { x0: 0, y0: 0, z0: 0, x1: room.size.w, y1: 0, z1: room.wallData.height } : { x0: 0, y0: 0, z0: 0, x1: 0, y1: room.size.d, z1: room.wallData.height } }],
+          }
+        : undefined;
+      this.renderScene();
+    }
+  }
+
+  hoverLeave() {
+    this.hoverPoint = undefined;
+    if (this.drag?.kind === 'place' && !this.drag.pressed) {
+      this.drag = undefined;
+      this.display = undefined;
+      this.renderScene();
+    } else if (!this.drag && this.display) {
+      this.display = undefined;
+      this.renderScene();
+    }
+  }
+
+  /** Second finger / gesture interruption: abort without committing. */
+  abortGesture() {
+    if (this.drag) this.cancel();
+  }
+
+  tapEmpty() {
+    if (this.state.tool.kind === 'select') this.select(null);
+  }
+
+  // ------------------------------------------------------------------ move
+  private beginMove(id: string, start: Vec2) {
+    const room = this.state.room;
+    const res = this.resolved().get(id);
+    if (!res) return;
+    const ids = new Set(subtreeIds(room, id));
+    const without = { ...room, furnitureInstances: room.furnitureInstances.filter((i) => !ids.has(i.instanceId)) };
+    const base = resolveRoom(without, this.catalog);
+    const anchor = gridToScreen((res.box.x0 + res.box.x1) / 2, (res.box.y0 + res.box.y1) / 2, res.box.z0);
+    this.drag = { kind: 'move', rootId: id, ids, base, startRoom: room, rotation: res.absRot, grab: { x: start.x - anchor.x, y: start.y - anchor.y }, valid: true };
+    this.state = { ...this.state, selection: id, dragging: true };
+  }
+
+  private updateMove(p: Vec2) {
+    const d = this.drag;
+    if (d?.kind !== 'move') return;
+    const inst = d.startRoom.furnitureInstances.find((i) => i.instanceId === d.rootId)!;
+    const def = this.catalog.get(inst.furnitureId);
+    if (!def) return;
+    const point = { x: p.x - d.grab.x, y: p.y - d.grab.y };
+    const target = computeDrop({ shape: roomShape(d.startRoom), resolved: d.base, drawOrder: this.scene.order, def, rotation: d.rotation, point, exclude: d.ids });
+    if (!target) return;
+    const cand = resolveCandidate(inst, def, target, d.base);
+    const v = validatePlacement(roomShape(d.startRoom), d.base, cand, d.ids);
+    d.target = target;
+    d.valid = v.ok;
+    const room = replaceInstance(d.startRoom, applyDrop(inst, target));
+    this.showPreview(room, d.ids, v.ok, cand);
+  }
+
+  private finishMove() {
+    const d = this.drag;
+    if (d?.kind !== 'move') return;
+    this.drag = undefined;
+    this.display = undefined;
+    this.state = { ...this.state, dragging: false };
+    if (!d.valid || !d.target) {
+      this.set({ bump: this.state.bump + 1 });
+      return;
+    }
+    const inst = d.startRoom.furnitureInstances.find((i) => i.instanceId === d.rootId)!;
+    const next = replaceInstance(this.state.room, applyDrop(inst, d.target));
+    if (JSON.stringify(next.furnitureInstances) === JSON.stringify(this.state.room.furnitureInstances)) {
+      this.emit();
+      return;
+    }
+    this.commit(next);
+  }
+
+  /** R while dragging rotates the dragged item. */
+  rotateDrag(): boolean {
+    const d = this.drag;
+    if (d?.kind === 'move') {
+      const inst = d.startRoom.furnitureInstances.find((i) => i.instanceId === d.rootId)!;
+      const def = this.catalog.get(inst.furnitureId);
+      if (!def || def.placementType === 'wall') return true;
+      d.rotation = this.nextRotation(def, d.rotation);
+      if (this.lastPointer) this.updateMove(this.lastPointer);
+      return true;
+    }
+    return false;
+  }
+
+  private lastPointer?: Vec2;
+  trackPointer(p: Vec2) { this.lastPointer = p; }
+
+  private nextRotation(def: FurnitureDefinition, r: Rotation): Rotation {
+    const list = def.availableRotations.length ? def.availableRotations : [0 as Rotation];
+    const i = list.indexOf(r);
+    return list[(i + 1) % list.length];
+  }
+
+  // ------------------------------------------------------------------ place
+  private updatePlace(p: Vec2) {
+    const d = this.drag;
+    const tool = this.state.tool;
+    if (d?.kind !== 'place' || tool.kind !== 'place') return;
+    const def = this.catalog.get(tool.defId);
+    if (!def) return;
+    const room = this.state.room;
+    const resolved = this.resolved();
+    const point = def.placementType === 'wall' ? { x: p.x, y: p.y + (def.height * ENGINE.zPx) / 2 } : p;
+    const target = computeDrop({ shape: roomShape(room), resolved, drawOrder: this.scene.order, def, rotation: tool.rotation, point, exclude: new Set() });
+    if (!target) {
+      d.target = undefined;
+      this.display = undefined;
+      this.renderScene();
+      return;
+    }
+    const inst: FurnitureInstance = { instanceId: d.instId, furnitureId: def.id, variant: tool.variant, rotation: target.rotation, position: target.position };
+    const cand = resolveCandidate(inst, def, target, resolved);
+    const v = validatePlacement(roomShape(room), resolved, cand, new Set());
+    d.target = target;
+    d.valid = v.ok;
+    this.showPreview(addInstances(room, [applyDrop(inst, target)]), new Set([d.instId]), v.ok, cand);
+  }
+
+  private finishPlace(touch: boolean) {
+    const d = this.drag;
+    const tool = this.state.tool;
+    if (d?.kind !== 'place' || tool.kind !== 'place') return;
+    d.pressed = false;
+    if (!d.target || !d.valid) {
+      this.set({ bump: this.state.bump + 1 });
+      if (touch) { this.drag = undefined; this.display = undefined; this.renderScene(); }
+      return;
+    }
+    const def = this.catalog.get(tool.defId)!;
+    const inst: FurnitureInstance = applyDrop({ instanceId: d.instId, furnitureId: def.id, variant: tool.variant, rotation: d.target.rotation, position: d.target.position }, d.target);
+    this.touchRecent(def.id);
+    this.lastPlacedId = inst.instanceId;
+    this.drag = touch ? undefined : { kind: 'place', pressed: false, valid: false, instId: newId('fi') };
+    this.commit(addInstances(this.state.room, [inst]), { keepSelection: false });
+    if (!touch && this.hoverPoint) this.updatePlace(this.hoverPoint);
+  }
+
+  rotatePlacing() {
+    const t = this.state.tool;
+    if (t.kind !== 'place') return;
+    const def = this.catalog.get(t.defId);
+    if (!def || def.placementType === 'wall') return;
+    this.state = { ...this.state, tool: { ...t, rotation: this.nextRotation(def, t.rotation) } };
+    if (this.drag?.kind === 'place' && this.lastPointer) this.updatePlace(this.lastPointer);
+    else this.emit();
+  }
+
+  private showPreview(room: RoomData, ghost: Set<string>, valid: boolean, cand: ResolvedInstance) {
+    const resolved = resolveRoom(room, this.catalog);
+    const highlights: Highlight[] = [];
+    if (cand.wall) highlights.push({ kind: 'wall', wall: cand.wall, box: cand.box, valid });
+    else highlights.push({ kind: 'box', box: cand.box, valid });
+    this.display = { room, resolved, ghost, valid, highlights };
+    this.state = { ...this.state, dragging: true };
+    this.emit();
+  }
+
+  // ------------------------------------------------------------------ paint
+  private cellAt(p: Vec2, clampToRoom = false): [number, number] | undefined {
+    const g = screenToGrid(p.x, p.y, 0);
+    const { w, d } = this.state.room.size;
+    let x = Math.floor(g.x);
+    let y = Math.floor(g.y);
+    if (clampToRoom) {
+      x = Math.max(0, Math.min(w - 1, x));
+      y = Math.max(0, Math.min(d - 1, y));
+    }
+    if (x < 0 || y < 0 || x >= w || y >= d) return undefined;
+    return [x, y];
+  }
+
+  private allCells(): Array<[number, number]> {
+    const out: Array<[number, number]> = [];
+    for (let y = 0; y < this.state.room.size.d; y++) for (let x = 0; x < this.state.room.size.w; x++) out.push([x, y]);
+    return out;
+  }
+
+  private updatePaint(cell: [number, number]) {
+    const d = this.drag;
+    const tool = this.state.tool;
+    if (d?.kind !== 'paint' || tool.kind !== 'floor') return;
+    let cells: Array<[number, number]>;
+    if (tool.brush === 'rect') {
+      cells = [];
+      const [x0, x1] = [Math.min(d.start[0], cell[0]), Math.max(d.start[0], cell[0])];
+      const [y0, y1] = [Math.min(d.start[1], cell[1]), Math.max(d.start[1], cell[1])];
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([x, y]);
+    } else {
+      // interpolate so fast strokes leave no gaps
+      const from = d.last ?? cell;
+      const steps = Math.max(Math.abs(cell[0] - from[0]), Math.abs(cell[1] - from[1]), 1);
+      for (let i = 0; i <= steps; i++) {
+        const c: [number, number] = [Math.round(from[0] + ((cell[0] - from[0]) * i) / steps), Math.round(from[1] + ((cell[1] - from[1]) * i) / steps)];
+        d.cells.set(c.join(','), c);
+      }
+      d.last = cell;
+      cells = [...d.cells.values()];
+    }
+    const room = setFloorTiles(this.state.room, cells, tool.material);
+    this.display = { room, resolved: this.resolved(), ghost: new Set(), valid: true, highlights: [{ kind: 'cells', cells, valid: true }] };
+    this.renderScene();
+  }
+
+  private wallAt(p: Vec2): 'left' | 'right' | undefined {
+    const room = this.state.room;
+    const H = room.wallData.height;
+    const hits: Array<'left' | 'right'> = [];
+    if (room.wallData.right.visible) {
+      const w = screenToWall(p.x, p.y, 'right');
+      if (w.along >= 0 && w.along <= room.size.w && w.z >= 0 && w.z <= H) hits.push('right');
+    }
+    if (room.wallData.left.visible) {
+      const w = screenToWall(p.x, p.y, 'left');
+      if (w.along >= 0 && w.along <= room.size.d && w.z >= 0 && w.z <= H) hits.push('left');
+    }
+    if (hits.length > 1) return p.x >= 0 ? 'right' : 'left';
+    return hits[0];
+  }
+
+  applyWallpaperBoth(material: string) {
+    this.commit(setWallpaper(this.state.room, 'both', material));
+  }
+
+  // ------------------------------------------------------------------ selection actions
+  selected(): ResolvedInstance | undefined {
+    return this.state.selection ? this.resolved().get(this.state.selection) : undefined;
+  }
+
+  rotateSelected() {
+    if (this.rotateDrag()) return;
+    if (this.state.tool.kind === 'place') return this.rotatePlacing();
+    const r = this.selected();
+    if (!r) return;
+    const room = this.state.room;
+    const ids = new Set(subtreeIds(room, r.inst.instanceId));
+    const without = { ...room, furnitureInstances: room.furnitureInstances.filter((i) => !ids.has(i.instanceId)) };
+    const base = resolveRoom(without, this.catalog);
+    const shape = roomShape(room);
+    const def = r.def;
+    let target: DropTarget | undefined;
+    if (r.def.placementType === 'wall') {
+      const other = r.wall === 'right' ? 'left' : 'right';
+      if (!(other === 'left' ? room.wallData.left.visible : room.wallData.right.visible)) return this.bumpIt();
+      const along = r.wall === 'right' ? r.box.x0 : r.box.y0;
+      const len = other === 'right' ? room.size.w : room.size.d;
+      const a = Math.min(along, Math.max(0, len - def.footprint.w));
+      target = { kind: 'wall', rotation: other === 'right' ? 0 : 1, position: other === 'right' ? { x: a, y: 0, z: r.box.z0 } : { x: 0, y: a, z: r.box.z0 } };
+    } else {
+      const next = this.nextRotation(def, r.absRot);
+      if (next === r.absRot) return this.bumpIt();
+      const c = { x: (r.box.x0 + r.box.x1) / 2, y: (r.box.y0 + r.box.y1) / 2 };
+      if (r.parentId) {
+        const parent = base.get(r.parentId);
+        const surf = parent && resolvedSurfaces(parent).find((s) => s.surfaceId === r.inst.surfaceId);
+        if (surf) target = surfaceTarget(surf, def, next, c);
+      } else {
+        target = floorTarget(shape, def, next, { x: c.x, y: c.y });
+      }
+    }
+    if (!target) return this.bumpIt();
+    const cand = resolveCandidate(r.inst, def, target, base);
+    if (!validatePlacement(shape, base, cand, ids).ok) return this.bumpIt();
+    this.commit(replaceInstance(room, applyDrop(r.inst, target)));
+  }
+
+  private bumpIt() {
+    this.set({ bump: this.state.bump + 1 });
+  }
+
+  setVariant(variant: string) {
+    const r = this.selected();
+    if (!r) return;
+    this.commit(replaceInstance(this.state.room, { ...r.inst, variant }));
+  }
+
+  duplicateSelected() {
+    const r = this.selected();
+    if (!r) return;
+    const room = this.state.room;
+    const copies = cloneSubtree(room, r.inst.instanceId);
+    const root = copies[0];
+    const spot = this.findFreeSpot(room, r, root);
+    if (!spot) return this.bumpIt();
+    copies[0] = applyDrop(root, spot);
+    this.commit(addInstances(room, copies));
+    this.select(copies[0].instanceId);
+  }
+
+  /** Searches outward from the original for the nearest valid spot. */
+  private findFreeSpot(room: RoomData, orig: ResolvedInstance, inst: FurnitureInstance): DropTarget | undefined {
+    const shape = roomShape(room);
+    const resolved = this.resolved(room);
+    const def = orig.def;
+    const tryT = (t: DropTarget | undefined) => {
+      if (!t) return false;
+      const cand = resolveCandidate(inst, def, t, resolved);
+      return validatePlacement(shape, resolved, cand, new Set()).ok;
+    };
+    if (orig.parentId) {
+      const parent = resolved.get(orig.parentId);
+      const surf = parent && resolvedSurfaces(parent).find((s) => s.surfaceId === orig.inst.surfaceId);
+      if (surf) {
+        const step = ENGINE.subGrid;
+        for (let y = surf.rect.y0; y <= surf.rect.y1; y += step) {
+          for (let x = surf.rect.x0; x <= surf.rect.x1; x += step) {
+            const t = surfaceTarget(surf, def, orig.absRot, { x, y });
+            if (tryT(t)) return t;
+          }
+        }
+      }
+    }
+    if (def.placementType === 'wall') {
+      for (const side of ['right', 'left'] as const) {
+        const len = side === 'right' ? room.size.w : room.size.d;
+        for (let a = 0; a + def.footprint.w <= len + 1e-6; a += 0.25) {
+          const t: DropTarget = { kind: 'wall', rotation: side === 'right' ? 0 : 1, position: side === 'right' ? { x: a, y: 0, z: orig.box.z0 } : { x: 0, y: a, z: orig.box.z0 } };
+          if (tryT(t)) return t;
+        }
+      }
+      return undefined;
+    }
+    const c = { x: (orig.box.x0 + orig.box.x1) / 2, y: (orig.box.y0 + orig.box.y1) / 2 };
+    const step = Number.isInteger(def.footprint.w) && Number.isInteger(def.footprint.d) ? 1 : 0.25;
+    const rot = orig.absRot;
+    for (let ring = 1; ring < 30; ring++) {
+      for (let dy = -ring; dy <= ring; dy++) {
+        for (let dx = -ring; dx <= ring; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+          const t = floorTarget(shape, def, rot, { x: c.x + dx * step, y: c.y + dy * step });
+          if (tryT(t)) return t;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  async deleteSelected() {
+    const r = this.selected();
+    if (!r) return;
+    const room = this.state.room;
+    const ids = subtreeIds(room, r.inst.instanceId);
+    if (ids.length > 1) {
+      const ok = await this.ui.confirm({ message: `連同上方的 ${ids.length - 1} 件物品一起移除？`, ok: '一起移除', danger: true });
+      if (!ok) return;
+    }
+    this.commit(removeInstances(room, [r.inst.instanceId]), { keepSelection: false });
+  }
+
+  // ------------------------------------------------------------------ room settings
+  async resize(w: number, d: number) {
+    const room = this.state.room;
+    if (w === room.size.w && d === room.size.d) return;
+    const next = resizeRoom(room, w, d);
+    const res = resolveRoom(next, this.catalog);
+    // hidden walls keep their items (they come back with the wall); only size matters here
+    const shape = { ...roomShape(next), leftWall: true, rightWall: true };
+    const out: string[] = [];
+    for (const r of res.values()) {
+      if (r.parentId) continue;
+      if (!validatePlacement(shape, new Map(), r, new Set()).ok) out.push(r.inst.instanceId);
+    }
+    if (out.length) {
+      const ok = await this.ui.confirm({ message: `有 ${out.length} 件家具會超出房間，要收起它們嗎？`, ok: '收起並調整', danger: true });
+      if (!ok) return;
+    }
+    this.commit(removeInstances(next, out));
+    this.fitView();
+  }
+
+  setWallVisible(side: 'left' | 'right', visible: boolean) {
+    this.commit(setWallVisible(this.state.room, side, visible));
+  }
+
+  setBackground(color: string) {
+    this.commit({ ...this.state.room, environmentSettings: { ...this.state.room.environmentSettings, background: color } });
+  }
+
+  rename(name: string) {
+    const n = name.trim().slice(0, 40);
+    if (!n || n === this.state.room.name) return;
+    this.commit({ ...this.state.room, name: n });
+  }
+
+  /** Switch to another room (saves the current one first). */
+  async openRoom(id: string) {
+    if (id === this.state.room.id) return;
+    await this.saveNow();
+    const room = await roomsRepo.get(id);
+    if (!room) return;
+    this.loadRoom(room);
+  }
+
+  loadRoom(room: RoomData) {
+    this.cancel();
+    this.history.clear();
+    this.resolvedCache = undefined;
+    this.set({ room, selection: null, tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved' });
+    this.fitView();
+    void prefs.setLastRoom(room.id);
+  }
+
+  async createRoom(name: string, w: number, d: number) {
+    const room = createRoom(name, w, d);
+    await roomsRepo.put(room);
+    await this.saveNow();
+    this.loadRoom(room);
+    await this.refreshRooms();
+  }
+
+  async duplicateRoom(id: string) {
+    const src = id === this.state.room.id ? this.state.room : await roomsRepo.get(id);
+    if (!src) return;
+    const now = Date.now();
+    const copy: RoomData = { ...JSON.parse(JSON.stringify(src)), id: newId('room'), name: `${src.name} 2`.slice(0, 40), thumbnail: src.thumbnail, createdAt: now, updatedAt: now };
+    await roomsRepo.put(copy);
+    await this.refreshRooms();
+  }
+
+  async renameRoom(id: string, name: string) {
+    const n = name.trim().slice(0, 40);
+    if (!n) return;
+    if (id === this.state.room.id) return this.rename(n);
+    const r = await roomsRepo.get(id);
+    if (!r) return;
+    await roomsRepo.put({ ...r, name: n, updatedAt: Date.now() });
+    await this.refreshRooms();
+  }
+
+  async deleteRoom(id: string) {
+    const list = await roomsRepo.list();
+    if (list.length <= 1) return this.ui.toast('至少需要保留一個房間');
+    await roomsRepo.delete(id);
+    if (id === this.state.room.id) {
+      const next = list.find((r) => r.id !== id)!;
+      const room = await roomsRepo.get(next.id);
+      if (room) this.loadRoom(room);
+    }
+    await this.refreshRooms();
+  }
+
+  async importRoom(room: RoomData) {
+    const existing = await roomsRepo.get(room.id);
+    const now = Date.now();
+    // never overwrite silently: imported rooms always become new rooms
+    const fresh: RoomData = existing ? { ...room, id: newId('room'), name: `${room.name}`, createdAt: now, updatedAt: now } : room;
+    await roomsRepo.put(fresh);
+    await this.refreshRooms();
+    return fresh;
+  }
+
+  async setCover(assetId: string) {
+    this.commit({ ...this.state.room, thumbnail: assetId });
+    await this.saveNow();
+  }
+
+  /** Re-render when textures or definitions change. */
+  refresh() {
+    this.resolvedCache = undefined;
+    this.emit();
+  }
+}

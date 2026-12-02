@@ -1,0 +1,102 @@
+/**
+ * PHOTO MODE export. Re-rasterises furniture at a higher sprite resolution, hides
+ * editing aids, extracts the world container and composes the chosen background.
+ */
+import { Rectangle } from 'pixi.js';
+import { ENGINE } from '../engine/config';
+import type { RoomScene } from './scene';
+
+export type PhotoCrop = 'auto' | 'view';
+
+export interface PhotoOptions {
+  scale: number;
+  crop: PhotoCrop;
+  /** CSS colour, or null for a transparent PNG. */
+  background: string | null;
+  /** Max output edge in px (GPU / memory guard). */
+  maxEdge?: number;
+}
+
+const PAD = 28;
+
+function frameFor(scene: RoomScene, crop: PhotoCrop): Rectangle | undefined {
+  if (crop === 'view') {
+    const r = scene.canvas.getBoundingClientRect();
+    const a = scene.clientToWorld(r.left, r.top);
+    const b = scene.clientToWorld(r.right, r.bottom);
+    return new Rectangle(a.x, a.y, b.x - a.x, b.y - a.y);
+  }
+  const b = scene.contentBounds();
+  if (!b) return undefined;
+  return new Rectangle(b.left - PAD, b.top - PAD, b.right - b.left + PAD * 2, b.bottom - b.top + PAD * 2);
+}
+
+function maxTextureSize(scene: RoomScene): number {
+  const gl = (scene.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl;
+  const n = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined;
+  return n && n > 0 ? n : 4096;
+}
+
+export async function capturePhoto(scene: RoomScene, opts: PhotoOptions): Promise<HTMLCanvasElement | undefined> {
+  const frame = frameFor(scene, opts.crop);
+  if (!frame || frame.width < 2 || frame.height < 2) return undefined;
+  const limit = Math.min(opts.maxEdge ?? 8192, maxTextureSize(scene));
+  const scale = Math.max(0.1, Math.min(opts.scale, limit / frame.width, limit / frame.height));
+
+  const prevRes = scene.resolution;
+  const aids = scene.editAidsVisible;
+  const prevScale = scene.world.scale.x;
+  const prevPos = { x: scene.world.x, y: scene.world.y };
+  const spriteRes = Math.min(4, Math.max(ENGINE.spriteResolution, Math.ceil(scale)));
+  try {
+    scene.setEditAidsVisible(false);
+    if (spriteRes !== prevRes) {
+      await scene.whenLoaded(spriteRes);
+      scene.resolution = spriteRes;
+      scene.rerender();
+    }
+    // render the world at identity so `frame` is in world px
+    scene.world.scale.set(1);
+    scene.world.position.set(0, 0);
+    const out = scene.app.renderer.extract.canvas({ target: scene.world, frame, resolution: scale, antialias: true }) as HTMLCanvasElement;
+    const W = Math.round(frame.width * scale);
+    const H = Math.round(frame.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d')!;
+    if (opts.background) {
+      ctx.fillStyle = opts.background;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.drawImage(out, 0, 0, W, H);
+    return canvas;
+  } finally {
+    scene.world.scale.set(prevScale);
+    scene.world.position.set(prevPos.x, prevPos.y);
+    if (scene.resolution !== prevRes) {
+      scene.resolution = prevRes;
+      scene.rerender();
+    }
+    scene.setEditAidsVisible(aids);
+  }
+}
+
+export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob> {
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode failed'))), type, quality));
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export function safeFileName(name: string) {
+  return name.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60) || 'room';
+}
