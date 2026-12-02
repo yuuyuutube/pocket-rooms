@@ -27,7 +27,9 @@ src/
     iso3d.ts       3D 基本形 -> 等角 SVG（四個方向自動正確）
     color.ts       上色、固定明暗色塊
     materials.ts   地板與壁紙材質（canvas 繪製）
-    exterior.ts    外景畫布、隨房間尺寸計算邊界及收藏欄縮圖
+    exterior.ts    外景畫布、隨房間尺寸計算邊界及收藏欄縮圖；樹、房子、路燈的種子隨機配置
+    scenery.ts     外景的立體物件（雪松、灌木、小屋、路燈），用與家具相同的 iso3d 零件
+    svgPaint.ts    把 renderPrims 的 SVG 子集同步畫到 canvas（外景必須同步產生）
     models.ts      model id -> 產生函式的註冊表
   content/     內容（可擴充）
     define.ts      builtIn() 小幫手：把家具規格轉成 FurnitureDefinition 並註冊 model
