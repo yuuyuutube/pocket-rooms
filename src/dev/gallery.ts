@@ -4,7 +4,7 @@ import { renderModel } from '../art/models';
 import { scaleReferenceSvg } from './scaleReference';
 
 const params = new URLSearchParams(location.search);
-const scale = Math.max(0.5, Math.min(3, Number(params.get('s')) || 1.5));
+const scale = Math.max(0.5, Math.min(6, Number(params.get('s')) || 1.5));
 const only = params.get('only');
 const variantsCount = Math.max(1, Math.min(8, Number(params.get('v')) || 1));
 const root = document.getElementById('g')!;
@@ -32,7 +32,8 @@ function img(svg: string, w: number, h: number, title: string): HTMLImageElement
   image.alt = title;
   return image;
 }
-for (const id of ['mfr-dining-chair', 'mfr-long-table', 'mfr-loveseat', 'mfr-bed', 'mfr-wardrobe']) {
+if (only) root.querySelector('#scale')!.remove();
+for (const id of only ? [] : ['mfr-dining-chair', 'mfr-long-table', 'mfr-loveseat', 'mfr-bed', 'mfr-wardrobe']) {
   const def = MY_FIRST_ROOM.find((d) => d.id === id)!;
   const svg = scaleReferenceSvg(id);
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;

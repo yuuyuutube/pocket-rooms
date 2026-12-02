@@ -1,4 +1,4 @@
-import { ball, box, circ3, hexa, prismY, rbox, ngon, topRect, tube, type Decal, type P3, type Prim } from '../../../art/iso3d';
+import { box, circ3, curvedFront, ellipsoid, hexa, prismY, rbox, ngon, topRect, tube, type Decal, type P3, type Prim } from '../../../art/iso3d';
 import { lighten, rgba, shade } from '../../../art/color';
 import { builtIn, surface } from '../../define';
 import { C, SERIES_ID, heartXZ } from './palette';
@@ -66,8 +66,9 @@ export const plushBear = builtIn({
   collectionId: SERIES_ID,
   tags: ['玩偶', '小熊'],
   footprint: { w: 0.375, d: 0.375 },
-  height: 0.55,
+  height: 0.62,
   artScale: 1.25,
+  joinedSurfaces: true,
   stackTags: ['soft', 'small'],
   variants: [
     { id: 'honey', swatch: '#d9a36a', params: { fur: '#d9a36a', bow: C.rose } },
@@ -78,18 +79,29 @@ export const plushBear = builtIn({
     const fur = p.fur ?? '#d9a36a';
     const bow = p.bow ?? C.rose;
     const light = lighten(fur, 0.45);
-    const eye = (x: number): Decal => ({ pts: circ3([x, 0.09, 0.365], [1, 0, 0], [0, 0, 1], 0.016, 8), fill: '#3b2f3a', normal: [0, 1, 0.2] });
+    const head: P3 = [0, -0.005, 0.34], headSize: P3 = [0.125, 0.09, 0.105];
+    const belly: P3 = [0, 0, 0.145], bellySize: P3 = [0.1, 0.078, 0.135];
+    const snout: P3 = [0, 0.078, 0.305], snoutSize: P3 = [0.046, 0.03, 0.034];
+    const ears = [-0.105, 0.105].map((x) => {
+      const center: P3 = [x, -0.005, 0.43], size: P3 = [0.055, 0.042, 0.055];
+      return ellipsoid(center, size, fur, { decals: curvedFront(center, size, x, 0.435, 0.028, 0.031, light) });
+    });
     return [
-      ball(-0.085, 0.0, 0.42, 0.045, fur, { layer: -1, decals: [{ pts: circ3([-0.085, 0.03, 0.42], [1, 0, 0], [0, 0, 1], 0.02, 8), fill: light, normal: [0, 1, 0] }] }),
-      ball(0.085, 0.0, 0.42, 0.045, fur, { layer: -1, decals: [{ pts: circ3([0.085, 0.03, 0.42], [1, 0, 0], [0, 0, 1], 0.02, 8), fill: light, normal: [0, 1, 0] }] }),
-      ball(0, 0, 0.13, 0.12, fur, { decals: [{ pts: circ3([0, 0.1, 0.12], [1, 0, 0], [0, 0, 1], 0.055, 12), fill: light, normal: [0, 1, 0] }] }),
-      ball(-0.11, 0.06, 0.17, 0.045, fur),
-      ball(0.11, 0.06, 0.17, 0.045, fur),
-      ball(-0.07, 0.09, 0.04, 0.05, fur),
-      ball(0.07, 0.09, 0.04, 0.05, fur),
-      ball(0, 0.0, 0.33, 0.11, fur, { decals: [eye(-0.05), eye(0.05)] }),
-      ball(0, 0.09, 0.29, 0.04, light, { decals: [{ pts: circ3([0, 0.128, 0.302], [1, 0, 0], [0, 0, 1], 0.014, 8), fill: '#3b2f3a', normal: [0, 1, 0.3] }] }),
-      box(-0.06, 0.06, 0.22, 0.06, 0.1, 0.25, bow, { outline: false, decals: [{ pts: heartXZ(0, 0.235, 0.04).map(([x, z]): P3 => [x, 0.101, z]), fill: bow, stroke: shade(bow, 0.5), width: 1 }] }),
+      ...ears,
+      ellipsoid(belly, bellySize, fur, { decals: curvedFront(belly, bellySize, 0, 0.145, 0.055, 0.075, light) }),
+      ...[-1, 1].map((side) => ellipsoid([side * 0.102, 0.005, 0.18], [0.046, 0.052, 0.082], fur)),
+      ...[-1, 1].map((side) => {
+        const center: P3 = [side * 0.063, 0.068, 0.045], size: P3 = [0.055, 0.068, 0.045];
+        return ellipsoid(center, size, fur, { decals: curvedFront(center, size, center[0], 0.045, 0.026, 0.023, light) });
+      }),
+      ellipsoid(head, headSize, fur, { decals: [
+        ...curvedFront(head, headSize, -0.047, 0.353, 0.009, 0.013, '#3b2f3a'),
+        ...curvedFront(head, headSize, 0.047, 0.353, 0.009, 0.013, '#3b2f3a'),
+      ] }),
+      ellipsoid(snout, snoutSize, light, { decals: curvedFront(snout, snoutSize, 0, 0.315, 0.013, 0.009, '#3b2f3a') }),
+      ellipsoid([-0.027, 0.078, 0.246], [0.031, 0.017, 0.025], bow),
+      ellipsoid([0.027, 0.078, 0.246], [0.031, 0.017, 0.025], bow),
+      ellipsoid([0, 0.088, 0.246], [0.014, 0.014, 0.017], shade(bow, 0.12)),
     ];
   },
 });
@@ -211,8 +223,9 @@ export const alarmClock = builtIn({
   collectionId: SERIES_ID,
   tags: ['時鐘', '復古'],
   footprint: { w: 0.375, d: 0.375 },
-  height: 0.46,
+  height: 0.48,
   artScale: 1.3,
+  joinedSurfaces: true,
   stackTags: ['small'],
   variants: [
     { id: 'red', swatch: C.red, params: { body: C.red } },
@@ -223,26 +236,33 @@ export const alarmClock = builtIn({
     const body = p.body ?? C.red;
     const yf = 0.0605;
     const cz = 0.16;
+    const clockLine = (x0: number, z0: number, x1: number, z1: number, width: number, color: string): Decal => {
+      const length = Math.hypot(x1 - x0, z1 - z0);
+      const dx = -(z1 - z0) / length * width / 2, dz = (x1 - x0) / length * width / 2;
+      return { pts: [[x0 + dx, yf + 0.003, z0 + dz], [x0 - dx, yf + 0.003, z0 - dz], [x1 - dx, yf + 0.003, z1 - dz], [x1 + dx, yf + 0.003, z1 + dz]], fill: color, normal: [0, 1, 0] };
+    };
     const ticks: Decal[] = [];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const r0 = i % 3 ? 0.072 : 0.064;
-      ticks.push({ pts: [[Math.cos(a) * r0, yf + 0.002, cz + Math.sin(a) * r0], [Math.cos(a) * 0.08, yf + 0.002, cz + Math.sin(a) * 0.08]], stroke: C.ink, width: i % 3 ? 0.8 : 1.4, open: true, normal: [0, 1, 0] });
+      ticks.push(clockLine(Math.cos(a) * r0, cz + Math.sin(a) * r0, Math.cos(a) * 0.08, cz + Math.sin(a) * 0.08, i % 3 ? 0.01 : 0.018, C.ink));
     }
     return [
-      ball(-0.07, 0, 0.03, 0.025, C.ink),
-      ball(0.07, 0, 0.03, 0.025, C.ink),
-      ball(-0.08, -0.01, 0.285, 0.05, C.gold, { layer: -1 }),
-      ball(0.08, -0.01, 0.285, 0.05, C.gold, { layer: -1 }),
+      ellipsoid([-0.065, 0, 0.025], [0.025, 0.035, 0.025], C.ink),
+      ellipsoid([0.065, 0, 0.025], [0.025, 0.035, 0.025], C.ink),
+      ...[-1, 1].flatMap((side) => [
+        box(side * 0.1 - 0.008, -0.008, 0.22, side * 0.1 + 0.008, 0.008, 0.315, C.gold),
+        ellipsoid([side * 0.1, 0, 0.315], [0.05, 0.04, 0.045], C.gold),
+      ]),
       prismY(ngon(0, cz, 0.12, 22), -0.06, 0.06, body, {
         decals: [
           { pts: circ3([0, yf, cz], [1, 0, 0], [0, 0, 1], 0.095, 24), fill: '#fffaf0', stroke: shade(body, 0.5), width: 1.4 },
           ...ticks,
-          { pts: [[0, yf + 0.003, cz], [0.0, yf + 0.003, cz + 0.06]], stroke: C.ink, width: 1.6, open: true, normal: [0, 1, 0] },
-          { pts: [[0, yf + 0.003, cz], [0.045, yf + 0.003, cz - 0.02]], stroke: C.ink, width: 1.6, open: true, normal: [0, 1, 0] },
+          clockLine(0, cz, 0, cz + 0.06, 0.022, C.ink),
+          clockLine(0, cz, 0.045, cz - 0.02, 0.022, C.ink),
         ],
       }),
-      tube([[0, 0, 0.28], [0, 0, 0.31]], C.gold, 2.2),
+      box(-0.008, -0.008, 0.275, 0.008, 0.008, 0.325, C.gold),
     ];
   },
 });

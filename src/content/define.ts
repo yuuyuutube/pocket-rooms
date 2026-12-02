@@ -4,7 +4,7 @@ import type { CategoryId, FurnitureDefinition, PlacementType, Rotation, SurfaceD
 import { SCHEMA_VERSION } from '../model/types';
 
 /** Built-in definitions use a fixed timestamp so exports stay stable. */
-const BUILT_IN_TIME = Date.UTC(2026, 11, 2);
+const BUILT_IN_TIME = Date.UTC(2026, 11, 2, 1);
 
 export interface BuiltInSpec {
   id: string;
@@ -24,6 +24,8 @@ export interface BuiltInSpec {
   /** First variant is the default. */
   variants?: Array<Omit<VariantDef, 'params'> & { params?: Record<string, string> }>;
   model: ModelFn;
+  /** Sort and split the actual polygon surfaces at intersecting furniture joints. */
+  joinedSurfaces?: boolean;
   /** Uniform art exaggeration (height must already include it). */
   artScale?: number;
 }
@@ -31,7 +33,7 @@ export interface BuiltInSpec {
 export function builtIn(spec: BuiltInSpec): FurnitureDefinition {
   const modelId = `builtin.${spec.id}`;
   const k = spec.artScale ?? 1;
-  registerModel(modelId, k === 1 ? spec.model : (p) => scalePrims(spec.model(p), k));
+  registerModel(modelId, k === 1 ? spec.model : (p) => scalePrims(spec.model(p), k), spec.joinedSurfaces);
   const placement = spec.placement ?? 'floor';
   return {
     id: spec.id,

@@ -12,6 +12,7 @@ import { ENGINE, HALF_H, HALF_W } from '../engine/config';
 import { rotateVec } from '../engine/geometry';
 import { depthSort } from '../engine/depthSort';
 import { lighten, shade } from './color';
+import { orderSurfaces, splitSurface, type PaintSurface } from './surfaceOrder';
 
 export type P3 = [number, number, number];
 export type P2 = [number, number];
@@ -51,6 +52,8 @@ export interface PolyPrim extends BasePrim {
   topColor?: string;
   /** Per-face colour overrides keyed by face index. */
   faceColors?: Record<number, string>;
+  /** Curved paint boundaries are cut across faces, avoiding a stepped terminator. */
+  rounded?: { center: P3; radii: P3 };
 }
 
 export interface LathePrim extends BasePrim {
@@ -276,6 +279,46 @@ export function ball(x: number, y: number, z: number, r: number, color: string, 
   return { kind: 'ball', c: [x, y, z], r, color, ...base(o) };
 }
 
+/** Actual curved surface for jointed organic models, rather than a flat ball sprite. */
+export function ellipsoid(c: P3, radii: P3, color: string, o?: Opts): PolyPrim {
+  const segments = 20, rings = 10;
+  const verts: P3[] = [[c[0], c[1], c[2] - radii[2]]];
+  for (let j = 1; j < rings; j++) {
+    const latitude = -Math.PI / 2 + j * Math.PI / rings;
+    for (let i = 0; i < segments; i++) {
+      const a = i * Math.PI * 2 / segments;
+      verts.push([c[0] + radii[0] * Math.cos(latitude) * Math.cos(a), c[1] + radii[1] * Math.cos(latitude) * Math.sin(a), c[2] + radii[2] * Math.sin(latitude)]);
+    }
+  }
+  const top = verts.length;
+  verts.push([c[0], c[1], c[2] + radii[2]]);
+  const faces: number[][] = [];
+  for (let i = 0; i < segments; i++) {
+    const next = (i + 1) % segments;
+    faces.push([0, 1 + next, 1 + i]);
+    for (let j = 0; j < rings - 2; j++) {
+      const a = 1 + j * segments, b = a + segments;
+      faces.push([a + i, a + next, b + next, b + i]);
+    }
+    const last = 1 + (rings - 2) * segments;
+    faces.push([last + i, last + next, top]);
+  }
+  return { kind: 'poly', verts, faces, color, rounded: { center: c, radii }, ...base(o) };
+}
+
+/** Filled motifs follow the front of an ellipsoid; no detached flat face sticker. */
+export function curvedFront(c: P3, radii: P3, cx: number, cz: number, rx: number, rz: number, fill: string): Decal[] {
+  const at = (x: number, z: number): P3 => {
+    const q = ((x - c[0]) / radii[0]) ** 2 + ((z - c[2]) / radii[2]) ** 2;
+    return [x, c[1] + radii[1] * Math.sqrt(Math.max(0, 1 - q)) + 0.008, z];
+  };
+  const center = at(cx, cz);
+  return Array.from({ length: 16 }, (_, i) => {
+    const a = i * Math.PI / 8, b = (i + 1) * Math.PI / 8;
+    return { pts: [center, at(cx + Math.cos(a) * rx, cz + Math.sin(a) * rz), at(cx + Math.cos(b) * rx, cz + Math.sin(b) * rz)], fill, normal: [0, 1, 0] as P3 };
+  });
+}
+
 /** Tube stroke through 3D points; `width` in world px. */
 export function tube(pts: P3[], color: string, width = 3, o?: Opts): StrokePrim {
   return { kind: 'stroke', pts, color, width, ...base(o) };
@@ -314,7 +357,7 @@ export function scalePrims(prims: Prim[], k: number): Prim[] {
   const sd = (d: Decal): Decal => ({ ...d, pts: d.pts.map(sp) });
   return prims.map((p): Prim => {
     const decals = p.decals.map(sd);
-    if (p.kind === 'poly') return { ...p, verts: p.verts.map(sp), decals };
+    if (p.kind === 'poly') return { ...p, verts: p.verts.map(sp), rounded: p.rounded ? { center: sp(p.rounded.center), radii: sp(p.rounded.radii) } : undefined, decals };
     if (p.kind === 'lathe') return { ...p, c: [p.c[0] * k, p.c[1] * k], z: p.z * k, profile: p.profile.map(([z, r]) => [z * k, r * k] as [number, number]), bands: p.bands.map((b) => ({ ...b, z0: b.z0 * k, z1: b.z1 * k })), liquid: p.liquid ? { ...p.liquid, depth: p.liquid.depth * k } : undefined, decals };
     if (p.kind === 'stroke') return { ...p, pts: p.pts.map(sp), width: p.width * Math.sqrt(k), decals };
     return { ...p, c: sp(p.c), r: p.r * k, decals };
@@ -334,7 +377,7 @@ function rotateDecal(d: Decal, r: number): Decal {
 function rotatePrim(p: Prim, r: number): Prim {
   if (!r) return p;
   const decals = p.decals.map((d) => rotateDecal(d, r));
-  if (p.kind === 'poly') return { ...p, verts: p.verts.map((v) => rotP(v, r)), decals };
+  if (p.kind === 'poly') return { ...p, verts: p.verts.map((v) => rotP(v, r)), rounded: p.rounded ? { center: rotP(p.rounded.center, r), radii: r % 2 ? [p.rounded.radii[1], p.rounded.radii[0], p.rounded.radii[2]] : p.rounded.radii } : undefined, decals };
   if (p.kind === 'lathe') {
     const [x, y] = rotateVec(p.c[0], p.c[1], r);
     return { ...p, c: [x, y], decals };
@@ -427,6 +470,60 @@ function drawPoly(out: SvgOut, p: PolyPrim) {
     out.parts.push(`<path d="${out.pathOf(pts)}" fill="${fill}" stroke="${fill}" stroke-width="0.6" stroke-linejoin="round"/>`);
   }
   drawDecals(out, p.decals, c, (p as { flat?: boolean }).flat === true);
+}
+
+function drawJoinedPolys(out: SvgOut, prims: PolyPrim[]) {
+  const surfaces: PaintSurface[] = [];
+  for (const p of prims) {
+    const center = centroid(p.verts);
+    for (let i = 0; i < p.faces.length; i++) {
+      const points = p.faces[i].map((k) => p.verts[k]);
+      let n = newell(points);
+      if (dot(n, sub(centroid(points), center)) < 0) n = [-n[0], -n[1], -n[2]];
+      if (dot(n, VIEW) <= 1e-3) continue;
+      if (p.rounded) {
+        const { center: c, radii } = p.rounded;
+        const top = splitSurface({ points, fill: p.color }, [0, 0, 1], c[2] + radii[2] * 0.55);
+        if (top.front) surfaces.push({ ...top.front, fill: lighten(p.color, 0.13) });
+        if (top.back) {
+          const shadeNormal: P3 = [-0.65, 0.75, 0.2];
+          const sides = splitSurface(top.back, shadeNormal, dot(shadeNormal, c) - Math.max(radii[0], radii[1]) * 0.12);
+          if (sides.front) surfaces.push(sides.front);
+          if (sides.back) surfaces.push({ ...sides.back, fill: shade(p.color, 0.22) });
+        }
+      } else surfaces.push({ points, fill: p.faceColors?.[i] ?? tone(p.color, n, p.topColor) });
+    }
+    for (const decal of p.decals) {
+      if (!decal.fill || decal.fill === 'none' || decal.pts.length < 3) continue;
+      let n = decal.normal ?? newell(decal.pts);
+      if (!decal.normal && dot(n, sub(centroid(decal.pts), center)) < 0) n = [-n[0], -n[1], -n[2]];
+      if ((n[0] || n[1] || n[2]) && dot(n, VIEW) <= 0.02) continue;
+      surfaces.push({ points: decal.pts, fill: decal.tone ? tone(decal.fill, n) : decal.fill, opacity: decal.opacity });
+    }
+  }
+  // Paint adjacent fragments of the same colour as one compound path. Expanding
+  // every cut fragment with a stroke would leak internal faces over the joint.
+  let paint = '', opacity: number | undefined, paths: string[] = [];
+  const flush = () => {
+    if (!paths.length) return;
+    const op = opacity === undefined ? '' : ` opacity="${f(opacity)}"`;
+    out.parts.push(`<path d="${paths.join('')}" fill="${paint}"${op}/>`);
+    paths = [];
+  };
+  for (const surface of orderSurfaces(surfaces)) {
+    if (surface.fill !== paint || surface.opacity !== opacity) flush();
+    paint = surface.fill; opacity = surface.opacity;
+    const points = surface.points.map(proj);
+    const area = points.reduce((sum, a, i) => {
+      const b = points[(i + 1) % points.length];
+      return sum + a[0] * b[1] - b[0] * a[1];
+    }, 0);
+    // Extruding in XZ reverses winding relative to XY. Without normalising it,
+    // overlapping coplanar parts cancel in SVG's non-zero fill and leave holes.
+    if (area < 0) points.reverse();
+    paths.push(out.pathOf(points));
+  }
+  flush();
 }
 
 function drawLathe(out: SvgOut, p: LathePrim) {
@@ -528,19 +625,25 @@ export interface RenderedArt {
 
 let uidCounter = 0;
 
-export function renderPrims(prims: Prim[], rotation: number, pad = 3): RenderedArt {
+export function renderPrims(prims: Prim[], rotation: number, pad = 3, joinedSurfaces = false): RenderedArt {
   const rotated = prims.map((p) => rotatePrim(p, rotation));
+  const joined = joinedSurfaces && rotated.every((p) => p.kind === 'poly' && p.decals.every((d) => !d.open));
   const layers = [...new Set(rotated.map((p) => p.layer))].sort((a, b) => a - b);
   const ordered: Prim[] = [];
   for (const layer of layers) {
     const items = rotated
       .map((p, i) => ({ p, i }))
       .filter((x) => x.p.layer === layer);
+    if (joined) {
+      ordered.push(...items.map(({ p }) => p));
+      continue;
+    }
     const order = depthSort(items.map(({ p, i }) => ({ id: String(i), box: primBox(p), ancestors: [] })));
     for (const id of order) ordered.push(rotated[Number(id)]);
   }
   const out = new SvgOut(`a${(uidCounter++).toString(36)}`);
-  for (const p of ordered) {
+  if (joined) for (const layer of layers) drawJoinedPolys(out, ordered.filter((p) => p.layer === layer) as PolyPrim[]);
+  else for (const p of ordered) {
     if (p.kind === 'poly') drawPoly(out, p);
     else if (p.kind === 'lathe') drawLathe(out, p);
     else if (p.kind === 'stroke') drawStroke(out, p);
