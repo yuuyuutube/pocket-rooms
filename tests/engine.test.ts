@@ -9,10 +9,11 @@ import { depthSort, type SortItem } from '../src/engine/depthSort';
 import { History, addInstances, cloneSubtree, createRoom, removeInstances, replaceInstance } from '../src/model/room';
 import type { FurnitureInstance, RoomData, Rotation } from '../src/model/types';
 import { MY_FIRST_ROOM } from '../src/content/furniture/my-first-room';
-import { referenceRoom, sampleRoom, emptyRoom } from '../src/content/rooms/seed';
+import { BLOCK_STUDIO } from '../src/content/furniture/block-studio';
+import { referenceRoom, sampleRoom, emptyRoom, skyLabRoom } from '../src/content/rooms/seed';
 import { complexRoom } from './fixtures';
 
-const defs = new Map(MY_FIRST_ROOM.map((d) => [d.id, d]));
+const defs = new Map([...MY_FIRST_ROOM, ...BLOCK_STUDIO].map((d) => [d.id, d]));
 const catalog = { get: (id: string) => defs.get(id) };
 const def = (id: string) => defs.get(id)!;
 
@@ -243,7 +244,7 @@ describe('depth sorting (4)', () => {
 });
 
 describe('seed rooms are valid', () => {
-  for (const [name, make] of [['sample', sampleRoom], ['empty', emptyRoom], ['reference', referenceRoom], ['complex', complexRoom]] as const) {
+  for (const [name, make] of [['sample', sampleRoom], ['empty', emptyRoom], ['reference', referenceRoom], ['complex', complexRoom], ['sky lab', skyLabRoom]] as const) {
     it(name, () => {
       const room = make();
       expect(validAll(room)).toEqual([]);

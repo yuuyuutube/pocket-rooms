@@ -1,6 +1,8 @@
 import { registerModel, type ModelFn } from '../art/models';
 import { scalePrims } from '../art/iso3d';
-import type { CategoryId, FurnitureDefinition, PlacementType, Rotation, SurfaceDef, VariantDef } from '../model/types';
+import type {
+  CategoryId, FurnitureDefinition, LocalBox, PlacementMode, PlacementType, Rotation, SurfaceDef, VariantDef, WalkableSurfaceDef,
+} from '../model/types';
 import { SCHEMA_VERSION } from '../model/types';
 
 /** Built-in definitions use a fixed timestamp so exports stay stable. */
@@ -28,6 +30,11 @@ export interface BuiltInSpec {
   joinedSurfaces?: boolean;
   /** Uniform art exaggeration (height must already include it). */
   artScale?: number;
+  placementModes?: PlacementMode[];
+  collisionVolumes?: LocalBox[];
+  walkableSurfaces?: WalkableSurfaceDef[];
+  standable?: boolean;
+  jumpable?: boolean;
 }
 
 export function builtIn(spec: BuiltInSpec): FurnitureDefinition {
@@ -52,6 +59,11 @@ export function builtIn(spec: BuiltInSpec): FurnitureDefinition {
     surfaces: spec.surfaces ?? [],
     variants: (spec.variants ?? []).map((v) => ({ ...v, params: v.params ?? {} })),
     wallElevation: spec.wallElevation,
+    ...(spec.placementModes ? { placementModes: spec.placementModes } : {}),
+    ...(spec.collisionVolumes ? { collisionVolumes: spec.collisionVolumes } : {}),
+    ...(spec.walkableSurfaces ? { walkableSurfaces: spec.walkableSurfaces } : {}),
+    ...(spec.standable !== undefined ? { standable: spec.standable } : {}),
+    ...(spec.jumpable !== undefined ? { jumpable: spec.jumpable } : {}),
     animation: null,
     interactionPoints: [],
     createdAt: BUILT_IN_TIME,

@@ -2,7 +2,7 @@ import { render } from 'preact';
 import './ui/styles/app.css';
 import { FurnitureCatalog } from './data/catalog';
 import { prefs, roomsRepo } from './data/repo';
-import { seedRooms, emptyRoom } from './content/rooms/seed';
+import { seedRooms, emptyRoom, LATER_SEEDS } from './content/rooms/seed';
 import { RoomScene } from './render/scene';
 import { Studio } from './studio/studio';
 import { InputController } from './studio/input';
@@ -19,6 +19,13 @@ async function loadInitialRoom(): Promise<{ room: RoomData; persistent: boolean 
       const rooms = (await prefs.seeded()) ? [emptyRoom()] : seedRooms();
       for (const r of rooms) await roomsRepo.put(r);
       await prefs.setSeeded();
+      await prefs.setSeedLevel(Math.max(...LATER_SEEDS.map((x) => x.level), 1));
+    } else {
+      // sample rooms added in later versions arrive once, as new rooms (nothing is overwritten)
+      const level = await prefs.seedLevel();
+      for (const s of LATER_SEEDS) if (s.level > level) await roomsRepo.put({ ...s.make(), createdAt: Date.now(), updatedAt: Date.now() });
+      const top = Math.max(level, ...LATER_SEEDS.map((x) => x.level));
+      if (top !== level) await prefs.setSeedLevel(top);
     }
     const last = await prefs.lastRoom();
     const room = (last && (await roomsRepo.get(last))) || (await roomsRepo.get((await roomsRepo.list())[0].id));

@@ -1,6 +1,7 @@
 import type { CollectionDef, FurnitureDefinition } from '../model/types';
 import type { Catalog } from '../engine/resolve';
 import { MY_FIRST_ROOM } from '../content/furniture/my-first-room';
+import { BLOCK_STUDIO } from '../content/furniture/block-studio';
 import { BUILT_IN_COLLECTIONS } from '../content/collections';
 import { furnitureRepo } from './repo';
 
@@ -11,7 +12,7 @@ export class FurnitureCatalog implements Catalog {
   collections: CollectionDef[] = [...BUILT_IN_COLLECTIONS];
 
   constructor() {
-    for (const d of MY_FIRST_ROOM) this.add(d);
+    for (const d of [...MY_FIRST_ROOM, ...BLOCK_STUDIO]) this.add(d);
   }
 
   private add(d: FurnitureDefinition) {

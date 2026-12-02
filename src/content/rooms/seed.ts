@@ -28,6 +28,14 @@ class Builder {
     return inst;
   }
 
+  /** Spatial item (blocks): footprint min corner at any height. */
+  block(id: string, x: number, y: number, z: number, variant?: string, rot: Rotation = 0, kids: Kids = []) {
+    const inst: FurnitureInstance = { instanceId: newId('fi'), furnitureId: id, rotation: rot, position: { x, y, z }, variant };
+    this.items.push(inst);
+    this.kids(inst, kids, 'top');
+    return inst;
+  }
+
   private kids(parent: FurnitureInstance, kids: Kids, surface: string) {
     for (const k of kids) {
       const inst: FurnitureInstance = {
@@ -155,7 +163,69 @@ export function referenceRoom(): RoomData {
   return room;
 }
 
+/**
+ * Free spatial building showcase: floating plate stairs, a duplex mezzanine with furniture
+ * above and below, a sky corridor between two towers, a floating island and an illusion
+ * figure whose two ends overlap on screen but never touch in 3D.
+ */
+export function skyLabRoom(): RoomData {
+  const room = createRoom('空中積木實驗室', 10, 10);
+  room.wallData.left.wallpaper = 'sky-gingham';
+  room.wallData.right.wallpaper = 'sky-gingham';
+  room.environmentSettings.background = '#dcebf6';
+  const b = new Builder();
+
+  // duplex: four big plates at z = 2 on three pillars, furniture underneath and on top
+  b.block('blk-pillar', 3, 0, 0, 'milk');
+  b.block('blk-pillar', 0, 3, 0, 'milk');
+  b.block('blk-pillar', 3, 3, 0, 'milk');
+  b.floor('mfr-loveseat', 1, 1, 0, 'mint');
+  b.floor('mfr-floor-lamp', 0.25, 0.25, 0, 'cream');
+  b.floor('mfr-round-table', 1, 2, 0, 'mint', [{ id: 'mfr-coffee-cup', at: [0.5, 0.5], variant: 'pink' }]);
+  b.block('blk-big-plate', 0, 0, 2, 'maple', 0, [{ id: 'mfr-armchair', at: [1, 1], variant: 'sky' }]);
+  b.block('blk-big-plate', 2, 0, 2, 'maple', 0, [{ id: 'mfr-big-plant', at: [1, 1], variant: 'navy' }]);
+  b.block('blk-big-plate', 0, 2, 2, 'maple', 0, [
+    { id: 'mfr-round-table', at: [1, 1], variant: 'mint', kids: [{ id: 'mfr-pudding', at: [0.5, 0.5] }] },
+  ]);
+  b.block('blk-big-plate', 2, 2, 2, 'glass-sky');
+
+  // floating plate stairs up to the mezzanine (rise 3/8 per step)
+  const steps: Array<[number, string]> = [[8, 'butter'], [7, 'coral'], [6, 'clear'], [5, 'peach'], [4, 'lilac']];
+  steps.forEach(([x, v], i) => b.block('blk-plate', x, 1, 0.375 * (i + 1), v));
+
+  // two towers capped with plates, joined by a translucent sky corridor
+  for (const x of [4, 9]) {
+    for (let z = 0; z < 3; z++) b.block('blk-cube', x, 8, z, z % 2 ? 'sky' : 'milk');
+    b.block('blk-plate', x, 8, 3, 'butter');
+  }
+  b.block('blk-long-plate', 5, 8, 3, 'glass-sky');
+  b.block('blk-long-plate', 7, 8, 3, 'glass-mint');
+  b.floor('mfr-big-plant', 6, 8, 0, 'navy'); // usable space under the corridor
+
+  // floating island with a small garden
+  b.block('blk-big-plate', 1, 7, 3.5, 'mint', 0, [
+    { id: 'mfr-small-plant', at: [0.5, 0.5], variant: 'sky' },
+    { id: 'mfr-small-plant', at: [1.5, 1.2] },
+  ]);
+  b.block('blk-half', 1, 7, 2.5, 'glass-mint');
+  b.block('blk-cube', 2, 8, 1.25, 'clear');
+
+  // illusion figure: (x, y, z) and (x+1, y+1, z+1) share a screen position, so the last cube
+  // closes the loop on screen while staying three cubes away in 3D
+  for (let x = 5; x <= 8; x++) b.block('blk-cube', x, 3, 0, 'coral');
+  for (let y = 4; y <= 6; y++) b.block('blk-cube', 8, y, 0, 'butter');
+  for (let z = 1; z <= 3; z++) b.block('blk-cube', 8, 6, z, 'sky');
+  b.block('blk-cube', 7, 6, 3, 'sky');
+  b.block('blk-plate', 5, 4, 0, 'lilac');
+
+  room.furnitureInstances = b.items;
+  return room;
+}
+
 export function seedRooms(): RoomData[] {
   const now = Date.now();
-  return [sampleRoom(), emptyRoom(), referenceRoom()].map((r, i) => ({ ...r, createdAt: now + i, updatedAt: now + i }));
+  return [sampleRoom(), emptyRoom(), referenceRoom(), skyLabRoom()].map((r, i) => ({ ...r, createdAt: now + i, updatedAt: now + i }));
 }
+
+/** Rooms added after the first release; existing players receive each one once. */
+export const LATER_SEEDS: Array<{ level: number; make: () => RoomData }> = [{ level: 2, make: skyLabRoom }];

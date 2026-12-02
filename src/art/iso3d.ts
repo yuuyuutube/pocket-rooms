@@ -42,6 +42,8 @@ interface BasePrim {
   decals: Decal[];
   /** Higher layers always draw after lower ones (escape hatch for tricky overlaps). */
   layer: number;
+  /** Whole-primitive opacity (translucent materials). Composited as one layer, so faces never seam. */
+  opacity?: number;
 }
 
 export interface PolyPrim extends BasePrim {
@@ -94,6 +96,7 @@ interface Opts {
   layer?: number;
   top?: string;
   faces?: Record<number, string>;
+  opacity?: number;
 }
 
 // ---------------------------------------------------------------- vectors
@@ -130,7 +133,9 @@ export function tone(color: string, n: P3, top?: string): string {
 
 // ---------------------------------------------------------------- builders
 function base(o: Opts | undefined): BasePrim {
-  return { decals: o?.decals ?? [], layer: o?.layer ?? 0 };
+  const b: BasePrim = { decals: o?.decals ?? [], layer: o?.layer ?? 0 };
+  if (o?.opacity !== undefined && o.opacity < 1) b.opacity = Math.max(0, o.opacity);
+  return b;
 }
 
 /** Vertical prism from a convex polygon; optional taper scales the top ring around the centre. */
@@ -644,10 +649,15 @@ export function renderPrims(prims: Prim[], rotation: number, pad = 3, joinedSurf
   const out = new SvgOut(`a${(uidCounter++).toString(36)}`);
   if (joined) for (const layer of layers) drawJoinedPolys(out, ordered.filter((p) => p.layer === layer) as PolyPrim[]);
   else for (const p of ordered) {
+    const start = out.parts.length;
     if (p.kind === 'poly') drawPoly(out, p);
     else if (p.kind === 'lathe') drawLathe(out, p);
     else if (p.kind === 'stroke') drawStroke(out, p);
     else drawBall(out, p);
+    if (p.opacity !== undefined && p.opacity < 1) {
+      const seg = out.parts.splice(start);
+      out.parts.push(`<g opacity="${f(p.opacity)}">${seg.join('')}</g>`);
+    }
   }
   if (!isFinite(out.minX)) { out.minX = out.minY = -1; out.maxX = out.maxY = 1; }
   const x0 = Math.floor(out.minX - pad);

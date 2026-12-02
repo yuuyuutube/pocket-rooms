@@ -112,17 +112,22 @@ export function Stepper({ value, min, max, onChange, icon, label }: { value: num
 export function Swatches({ colors, value, onChange, label, size = 26 }: { colors: Array<{ id: string; color: string; label?: string }>; value?: string; onChange: (id: string) => void; label: string; size?: number }) {
   return (
     <div class="swatches" role="radiogroup" aria-label={label}>
-      {colors.map((c) => (
-        <button
-          type="button"
-          role="radio"
-          aria-checked={c.id === value}
-          aria-label={c.label ?? c.id}
-          class={`swatch ${c.id === value ? 'is-on' : ''} ${c.color === 'transparent' ? 'is-clear' : ''}`}
-          style={{ width: size, height: size, background: c.color === 'transparent' ? undefined : c.color }}
-          onClick={() => onChange(c.id)}
-        />
-      ))}
+      {colors.map((c) => {
+        // #rrggbbaa swatches (translucent materials) are shown over a checkerboard
+        const alpha = /^#[0-9a-f]{8}$/i.test(c.color) && !/ff$/i.test(c.color);
+        const clear = c.color === 'transparent' || alpha;
+        return (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={c.id === value}
+            aria-label={c.label ?? c.id}
+            class={`swatch ${c.id === value ? 'is-on' : ''} ${clear ? 'is-clear' : ''}`}
+            style={{ width: size, height: size, backgroundColor: c.color === 'transparent' ? undefined : alpha ? undefined : c.color, ...(alpha ? { backgroundImage: `linear-gradient(${c.color}, ${c.color}), conic-gradient(#ddd 25%, #fff 0 50%, #ddd 0 75%, #fff 0)`, backgroundSize: '100% 100%, 10px 10px' } : {}) }}
+            onClick={() => onChange(c.id)}
+          />
+        );
+      })}
     </div>
   );
 }

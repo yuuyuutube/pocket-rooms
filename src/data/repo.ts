@@ -55,4 +55,7 @@ export const prefs = {
   setLastRoom: (id: string) => kvSet('lastRoom', id),
   seeded: () => kvGet<boolean>('seeded', false),
   setSeeded: () => kvSet('seeded', true),
+  /** Highest sample-room batch already delivered (1 = first release). */
+  seedLevel: () => kvGet<number>('seedLevel', 1),
+  setSeedLevel: (n: number) => kvSet('seedLevel', n),
 };
