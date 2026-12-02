@@ -5,12 +5,13 @@
  * local frame (rotation 0, footprint centred on the origin, +y = front, z = up).
  * The renderer rotates the primitives, depth sorts them and emits a toon shaded SVG.
  * Because the art is 3D-described, every rotation is a correct new view instead of a
- * flipped / rotated bitmap. The output is plain SVG: the engine never sees primitives.
+ * flipped / rotated bitmap. Flat colour regions carry volume; silhouettes and
+ * decorative decals have no contour ink. The engine only sees the resulting SVG.
  */
 import { ENGINE, HALF_H, HALF_W } from '../engine/config';
 import { rotateVec } from '../engine/geometry';
 import { depthSort } from '../engine/depthSort';
-import { lighten, outlineOf, rgba, shade } from './color';
+import { lighten, shade } from './color';
 
 export type P3 = [number, number, number];
 export type P2 = [number, number];
@@ -21,9 +22,6 @@ const KY = HALF_H * Math.SQRT2; // screen half-height of a unit circle
 const VIEW: P3 = [1, 1, 1];
 const LIGHT: P3 = norm([-0.35, 0.75, 1.15]);
 const B_LEFT = dot([0, 1, 0], LIGHT);
-const B_TOP = dot([0, 0, 1], LIGHT);
-
-export const LINE_W = 1.5;
 
 export interface Decal {
   pts: P3[];
@@ -41,7 +39,6 @@ export interface Decal {
 
 interface BasePrim {
   decals: Decal[];
-  outline: boolean;
   /** Higher layers always draw after lower ones (escape hatch for tricky overlaps). */
   layer: number;
 }
@@ -88,6 +85,7 @@ export interface StrokePrim extends BasePrim {
 export type Prim = PolyPrim | LathePrim | BallPrim | StrokePrim;
 
 interface Opts {
+  /** @deprecated Kept for older model authors; contour ink is never rendered. */
   outline?: boolean;
   decals?: Decal[];
   layer?: number;
@@ -121,21 +119,15 @@ function centroid(pts: P3[]): P3 {
 
 export const proj = (p: P3): P2 => [(p[0] - p[1]) * HALF_W, (p[0] + p[1]) * HALF_H - p[2] * ZP];
 
-/** Toon-ish face colour from a normal. */
+/** Three paint values, deliberately independent of polygon tessellation. */
 export function tone(color: string, n: P3, top?: string): string {
-  if (n[2] > 0.92 && top) return top;
-  const b = Math.max(0, dot(n, LIGHT));
-  if (b >= B_LEFT) {
-    const t = Math.min(1, (b - B_LEFT) / (B_TOP - B_LEFT));
-    return lighten(color, 0.16 * t);
-  }
-  const t = 1 - b / B_LEFT;
-  return shade(color, 0.3 * t);
+  if (n[2] > 0.7) return top ?? lighten(color, 0.13);
+  return dot(n, LIGHT) >= B_LEFT * 0.7 ? color : shade(color, 0.22);
 }
 
 // ---------------------------------------------------------------- builders
 function base(o: Opts | undefined): BasePrim {
-  return { decals: o?.decals ?? [], outline: o?.outline ?? true, layer: o?.layer ?? 0 };
+  return { decals: o?.decals ?? [], layer: o?.layer ?? 0 };
 }
 
 /** Vertical prism from a convex polygon; optional taper scales the top ring around the centre. */
@@ -226,15 +218,11 @@ export function archShape(a0: number, a1: number, z0: number, z1: number, seg = 
 }
 
 /** Double sided flat shape (leaves, petals, paper). */
-export function flat(pts: P3[], color: string, o?: Opts & { vein?: boolean }): PolyPrim {
+export function flat(pts: P3[], color: string, o?: Opts): PolyPrim {
   const n = pts.length;
   const faces = [pts.map((_, i) => i), pts.map((_, i) => n - 1 - i)];
   const p: PolyPrim = { kind: 'poly', verts: pts, faces, color, ...base(o) };
   (p as PolyPrim & { flat: true }).flat = true;
-  if (o?.vein) {
-    const tip = pts[Math.floor(n / 2)];
-    p.decals.push({ pts: [pts[0], tip], stroke: outlineOf(color), width: 0.9, open: true, normal: [0, 0, 0], opacity: 0.55 });
-  }
   return p;
 }
 
@@ -256,7 +244,10 @@ export function leaf(b: P3, dir: P3, side: P3, len: number, wid: number, color: 
     pts.push(at(t, -Math.sin(Math.PI * Math.pow(t, 0.8)) * wid));
   }
   // reorder so the polygon starts at the base and the tip sits at the middle index
-  return flat(pts, color, { ...o, vein: true });
+  const p = flat(pts, color, o);
+  // A broad leaf half replaces the ink vein and stays legible at inventory size.
+  p.decals.push({ pts: [b, ...pts.slice(1, seg + 1)], fill: lighten(color, 0.16), normal: [0, 0, 0] });
+  return p;
 }
 
 /** Generic hexahedron: 4 bottom corners then 4 top corners, same winding. */
@@ -390,26 +381,6 @@ class SvgOut {
   id(prefix: string) { return `${this.uid}${prefix}${this.gid++}`; }
 }
 
-function hull(points: P2[]): P2[] {
-  const pts = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  if (pts.length < 3) return pts;
-  const cross = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: P2[] = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-    lower.push(p);
-  }
-  const upper: P2[] = [];
-  for (let i = pts.length - 1; i >= 0; i--) {
-    const p = pts[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  upper.pop();
-  lower.pop();
-  return lower.concat(upper);
-}
-
 /**
  * Decals face away from their primitive's centre unless an explicit normal is given,
  * so authors never have to care about polygon winding. Decals on flat (double sided)
@@ -427,10 +398,11 @@ function drawDecals(out: SvgOut, decals: Decal[], center?: P3, flatPrim = false)
       }
     }
     if ((n[0] || n[1] || n[2]) && dot(n, VIEW) <= 0.02) continue;
+    if (!d.open && (!d.fill || d.fill === 'none')) continue;
     const p2 = d.pts.map(proj);
     const path = out.pathOf(p2, !d.open);
     const fill = d.fill ? (d.tone ? tone(d.fill, n) : d.fill) : 'none';
-    const stroke = d.stroke ? ` stroke="${d.stroke}" stroke-width="${f(d.width ?? 1)}" stroke-linejoin="round" stroke-linecap="round"` : '';
+    const stroke = d.open && d.stroke ? ` stroke="${d.stroke}" stroke-width="${f(d.width ?? 1)}" stroke-linejoin="round" stroke-linecap="round"` : '';
     const op = d.opacity !== undefined ? ` opacity="${f(d.opacity)}"` : '';
     out.parts.push(`<path d="${path}" fill="${d.open ? 'none' : fill}"${stroke}${op}/>`);
   }
@@ -438,7 +410,6 @@ function drawDecals(out: SvgOut, decals: Decal[], center?: P3, flatPrim = false)
 
 function drawPoly(out: SvgOut, p: PolyPrim) {
   const c = centroid(p.verts);
-  const ol = outlineOf(p.color);
   const vis: Array<{ i: number; n: P3 }> = [];
   p.faces.forEach((face, i) => {
     const pts = face.map((k) => p.verts[k]);
@@ -450,56 +421,12 @@ function drawPoly(out: SvgOut, p: PolyPrim) {
     const pts = p.faces[0].map((k) => p.verts[k]);
     vis.push({ i: 0, n: newell(pts) });
   }
-  const normals = new Map(vis.map((v) => [v.i, v.n]));
   for (const { i, n } of vis) {
     const pts = p.faces[i].map((k) => proj(p.verts[k]));
     const fill = p.faceColors?.[i] ?? tone(p.color, n, p.topColor);
     out.parts.push(`<path d="${out.pathOf(pts)}" fill="${fill}" stroke="${fill}" stroke-width="0.6" stroke-linejoin="round"/>`);
   }
   drawDecals(out, p.decals, c, (p as { flat?: boolean }).flat === true);
-  if (!p.outline) return;
-  // Creases between visible faces.
-  const edges = new Map<string, number[]>();
-  p.faces.forEach((face, i) => {
-    if (!normals.has(i)) return;
-    for (let k = 0; k < face.length; k++) {
-      const a = face[k];
-      const b = face[(k + 1) % face.length];
-      const key = a < b ? `${a}-${b}` : `${b}-${a}`;
-      const list = edges.get(key) ?? [];
-      list.push(i);
-      edges.set(key, list);
-    }
-  });
-  const crease: string[] = [];
-  for (const [key, fs] of edges) {
-    if (fs.length !== 2) continue;
-    const n1 = normals.get(fs[0])!;
-    const n2 = normals.get(fs[1])!;
-    if (dot(n1, n2) > 0.82) continue;
-    const [a, b] = key.split('-').map(Number);
-    const pa = proj(p.verts[a]);
-    const pb = proj(p.verts[b]);
-    crease.push(`M${f(pa[0])} ${f(pa[1])}L${f(pb[0])} ${f(pb[1])}`);
-  }
-  if (crease.length) out.parts.push(`<path d="${crease.join('')}" fill="none" stroke="${rgba(ol, 0.42)}" stroke-width="1" stroke-linecap="round"/>`);
-  const h = hull(p.verts.map(proj));
-  out.parts.push(`<path d="${out.pathOf(h)}" fill="none" stroke="${ol}" stroke-width="${LINE_W}" stroke-linejoin="round"/>`);
-}
-
-function shadeOverlay(out: SvgOut, x0: number, x1: number): string {
-  const id = out.id('g');
-  out.defs.push(
-    `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(x0)}" y1="0" x2="${f(x1)}" y2="0">` +
-      `<stop offset="0" stop-color="#fffaf0" stop-opacity="0.34"/>` +
-      `<stop offset="0.27" stop-color="#fffaf0" stop-opacity="0.3"/>` +
-      `<stop offset="0.33" stop-color="#fffaf0" stop-opacity="0"/>` +
-      `<stop offset="0.6" stop-color="#3b2a4a" stop-opacity="0"/>` +
-      `<stop offset="0.68" stop-color="#3b2a4a" stop-opacity="0.2"/>` +
-      `<stop offset="1" stop-color="#3b2a4a" stop-opacity="0.3"/>` +
-      `</linearGradient>`,
-  );
-  return `url(#${id})`;
 }
 
 function drawLathe(out: SvgOut, p: LathePrim) {
@@ -507,7 +434,6 @@ function drawLathe(out: SvgOut, p: LathePrim) {
   const rings = p.profile.map(([dz, r]) => ({ y: cy - (p.z + dz) * ZP, rx: Math.max(r * KX, 0.01), ry: Math.max(r * KY, 0.01) }));
   const b = rings[0];
   const t = rings[rings.length - 1];
-  const ol = outlineOf(p.color);
   for (const r of rings) {
     out.grow(cx - r.rx, r.y - r.ry);
     out.grow(cx + r.rx, r.y + r.ry);
@@ -529,27 +455,30 @@ function drawLathe(out: SvgOut, p: LathePrim) {
     const bd = `M${f(cx - ax)} ${f(ya)}A${f(ax)} ${f(ay)} 0 0 0 ${f(cx + ax)} ${f(ya)}L${f(cx + bx)} ${f(yb)}A${f(bx)} ${f(by)} 0 0 1 ${f(cx - bx)} ${f(yb)}Z`;
     out.parts.push(`<path d="${bd}" fill="${band.color}"/>`);
   }
-  out.parts.push(`<path d="${d}" fill="${shadeOverlay(out, cx - maxR, cx + maxR)}"/>`);
+  // Two clipped paint regions, shared by the body and its coloured bands.
+  const bodyClip = out.id('body');
+  out.defs.push(`<clipPath id="${bodyClip}"><path d="${d}"/></clipPath>`);
+  const topY = Math.min(...rings.map((r) => r.y - r.ry));
+  const bottomY = Math.max(...rings.map((r) => r.y + r.ry));
+  out.parts.push(`<g clip-path="url(#${bodyClip})"><rect x="${f(cx - maxR)}" y="${f(topY)}" width="${f(maxR * 0.48)}" height="${f(bottomY - topY)}" fill="#fffaf0" opacity="0.15"/><rect x="${f(cx + maxR * 0.42)}" y="${f(topY)}" width="${f(maxR)}" height="${f(bottomY - topY)}" fill="#302844" opacity="0.18"/></g>`);
   const h = p.profile[p.profile.length - 1][0];
   drawDecals(out, p.decals, [p.c[0], p.c[1], p.z + h / 2]);
   if (p.top !== 'none') {
-    const topFill = p.top === 'open' ? p.innerColor ?? shade(p.color, 0.45) : p.topColor ?? lighten(p.color, 0.18);
+    const topFill = p.topColor ?? lighten(p.color, 0.18);
     out.parts.push(`<ellipse cx="${f(cx)}" cy="${f(t.y)}" rx="${f(t.rx)}" ry="${f(t.ry)}" fill="${topFill}"/>`);
+    if (p.top === 'open') {
+      // The lip has real material thickness, expressed as nested filled shapes.
+      out.parts.push(`<ellipse cx="${f(cx)}" cy="${f(t.y)}" rx="${f(t.rx * 0.84)}" ry="${f(t.ry * 0.84)}" fill="${p.innerColor ?? shade(p.color, 0.45)}"/>`);
+    }
     if (p.top === 'open' && p.liquid) {
       const clip = out.id('c');
-      out.defs.push(`<clipPath id="${clip}"><ellipse cx="${f(cx)}" cy="${f(t.y)}" rx="${f(t.rx)}" ry="${f(t.ry)}"/></clipPath>`);
+      out.defs.push(`<clipPath id="${clip}"><ellipse cx="${f(cx)}" cy="${f(t.y)}" rx="${f(t.rx * 0.84)}" ry="${f(t.ry * 0.84)}"/></clipPath>`);
       const ly = t.y + p.liquid.depth * ZP;
       out.parts.push(
-        `<ellipse clip-path="url(#${clip})" cx="${f(cx)}" cy="${f(ly)}" rx="${f(t.rx * 0.94)}" ry="${f(t.ry * 0.94)}" fill="${p.liquid.color}"/>`,
+        `<ellipse clip-path="url(#${clip})" cx="${f(cx)}" cy="${f(ly)}" rx="${f(t.rx * 0.82)}" ry="${f(t.ry * 0.82)}" fill="${p.liquid.color}"/>`,
       );
     }
   }
-  if (!p.outline) return;
-  if (p.top !== 'none') {
-    const rimCol = p.top === 'open' ? ol : rgba(ol, 0.5);
-    out.parts.push(`<ellipse cx="${f(cx)}" cy="${f(t.y)}" rx="${f(t.rx)}" ry="${f(t.ry)}" fill="none" stroke="${rimCol}" stroke-width="${p.top === 'open' ? LINE_W : 1}"/>`);
-  }
-  out.parts.push(`<path d="${d}" fill="none" stroke="${ol}" stroke-width="${LINE_W}" stroke-linejoin="round"/>`);
 }
 
 function ringAt(p: LathePrim, z: number): number {
@@ -566,9 +495,12 @@ function ringAt(p: LathePrim, z: number): number {
 
 function drawStroke(out: SvgOut, p: StrokePrim) {
   const d = out.pathOf(p.pts.map(proj), false);
-  if (p.outline) out.parts.push(`<path d="${d}" fill="none" stroke="${outlineOf(p.color)}" stroke-width="${f(p.width + LINE_W * 2)}" stroke-linejoin="round" stroke-linecap="round"/>`);
   out.parts.push(`<path d="${d}" fill="none" stroke="${p.color}" stroke-width="${f(p.width)}" stroke-linejoin="round" stroke-linecap="round"/>`);
-  out.minX -= p.width; out.minY -= p.width; out.maxX += p.width; out.maxY += p.width;
+  for (const point of p.pts) {
+    const [x, y] = proj(point);
+    out.grow(x - p.width / 2, y - p.width / 2);
+    out.grow(x + p.width / 2, y + p.width / 2);
+  }
   drawDecals(out, p.decals);
 }
 
@@ -577,18 +509,11 @@ function drawBall(out: SvgOut, p: BallPrim) {
   const r = p.r * KX * 0.78;
   out.grow(x - r, y - r);
   out.grow(x + r, y + r);
-  const ol = outlineOf(p.color);
-  const id = out.id('r');
-  out.defs.push(
-    `<radialGradient id="${id}" cx="0.36" cy="0.32" r="0.75">` +
-      `<stop offset="0" stop-color="${lighten(p.color, 0.35)}"/>` +
-      `<stop offset="0.42" stop-color="${p.color}"/>` +
-      `<stop offset="0.5" stop-color="${p.color}"/>` +
-      `<stop offset="1" stop-color="${shade(p.color, 0.3)}"/></radialGradient>`,
-  );
-  out.parts.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="url(#${id})"/>`);
+  out.parts.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${p.color}"/>`);
+  // A crescent of shadow and one small highlight, both solid shapes.
+  const crescent = `M${f(x)} ${f(y-r)}A${f(r)} ${f(r)} 0 0 1 ${f(x)} ${f(y+r)}C${f(x+r*0.84)} ${f(y+r*0.42)} ${f(x+r*0.66)} ${f(y-r*0.6)} ${f(x)} ${f(y-r)}Z`;
+  out.parts.push(`<path d="${crescent}" fill="${shade(p.color, 0.2)}"/><ellipse cx="${f(x-r*0.3)}" cy="${f(y-r*0.37)}" rx="${f(r*0.32)}" ry="${f(r*0.22)}" fill="${lighten(p.color, 0.2)}"/>`);
   drawDecals(out, p.decals, p.c);
-  if (p.outline) out.parts.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="none" stroke="${ol}" stroke-width="${LINE_W}"/>`);
 }
 
 // ---------------------------------------------------------------- public api

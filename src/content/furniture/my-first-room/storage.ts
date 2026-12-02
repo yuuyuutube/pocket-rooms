@@ -13,7 +13,7 @@ function bookRow(x0: number, x1: number, z: number, maxH: number, y0: number, y1
   let x = x0 + 0.02;
   while (x < x1 - 0.06) {
     if (r() < 0.12) { x += 0.08; continue; }
-    const w = 0.055 + r() * 0.05;
+    const w = 0.08 + r() * 0.06;
     if (x + w > x1 - 0.01) break;
     const h = maxH * (0.68 + r() * 0.3);
     const col = BOOK_COLORS[Math.floor(r() * BOOK_COLORS.length)];
@@ -23,7 +23,7 @@ function bookRow(x0: number, x1: number, z: number, maxH: number, y0: number, y1
       { pts: frontRect(x + 0.008, z + h * 0.16, x + w - 0.008, z + h * 0.2, y1 - dy + 0.001), fill: rgba('#fffaf0', 0.5) },
     ];
     out.push(box(x, y0, z, x + w, y1 - dy, z + h, col, { decals }));
-    x += w + 0.004;
+    x += w + 0.012;
   }
   return out;
 }
@@ -81,8 +81,8 @@ function ballGlobe(x: number, y: number, z: number): Prim {
 function doorPanel(x0: number, x1: number, z0: number, z1: number, yf: number, col: string): Decal[] {
   const ins = 0.05;
   return [
-    { pts: frontRect(x0, z0, x1, z1, yf), fill: col, tone: true, stroke: rgba(shade(col, 0.55), 0.7), width: 1 },
-    { pts: frontRect(x0 + ins, z0 + ins, x1 - ins, z1 - ins, yf + 0.001), fill: 'none', stroke: rgba(shade(col, 0.45), 0.45), width: 1 },
+    { pts: frontRect(x0, z0, x1, z1, yf), fill: shade(col, 0.1), tone: true },
+    { pts: frontRect(x0 + ins, z0 + ins, x1 - ins, z1 - ins, yf + 0.001), fill: lighten(col, 0.08), tone: true },
   ];
 }
 

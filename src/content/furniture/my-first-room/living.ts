@@ -21,7 +21,7 @@ export const floorLamp = builtIn({
     const trim = p.trim ?? C.coral;
     return [
       lathe(0, 0, 0, [[0, 0.18], [0.03, 0.18], [0.06, 0.11], [0.07, 0.05]], C.woodDark),
-      cyl(0, 0, 0.07, 1.3, 0.022, C.woodLight, { noTop: true }),
+      cyl(0, 0, 0.07, 1.3, 0.035, C.woodLight, { noTop: true }),
       lathe(0, 0, 1.22, [[0, 0.24], [0.4, 0.14]], sh, {
         top: lighten(sh, 0.2),
         bands: [{ z0: 0.0, z1: 0.05, color: trim }, { z0: 0.35, z1: 0.4, color: trim }],
@@ -47,8 +47,8 @@ export const deskLamp = builtIn({
   model: (p) => {
     const s = p.shade ?? C.butter;
     return [
-      lathe(0, 0, 0, [[0, 0.13], [0.025, 0.13], [0.05, 0.07]], C.cream),
-      cyl(0, 0, 0.05, 0.28, 0.025, C.cream, { noTop: true }),
+      lathe(0, 0, 0, [[0, 0.13], [0.025, 0.13], [0.05, 0.07]], C.woodLight),
+      cyl(0, 0, 0.05, 0.28, 0.03, C.woodLight, { noTop: true }),
       lathe(0, 0, 0.25, [[0, 0.17], [0.03, 0.17], [0.1, 0.15], [0.17, 0.1], [0.21, 0.04], [0.22, 0.0]], s, {
         noTop: true,
         decals: [0, 1, 2, 3, 4, 5].map((i) => {
@@ -167,8 +167,8 @@ export const rug = builtIn({
     const z = 0.031;
     const ring = (inset: number): P3[] => roundRect(-1.42 + inset, -0.94 + inset, 1.42 - inset, 0.94 - inset, 0.3, 5).map(([x, y]): P3 => [x, y, z]);
     const decals: Decal[] = [
-      { pts: ring(0.1), fill: 'none', stroke: trim, width: 2.2, normal: [0, 0, 1] },
-      { pts: ring(0.18), fill: 'none', stroke: rgba(trim, 0.5), width: 1, normal: [0, 0, 1] },
+      { pts: ring(0.08), fill: trim, normal: [0, 0, 1] },
+      { pts: ring(0.15), fill: base, normal: [0, 0, 1] },
     ];
     for (let i = -3; i <= 3; i++) {
       for (let j = -1; j <= 1; j++) {
@@ -177,11 +177,6 @@ export const rug = builtIn({
         if (Math.abs(x) > 1.05) continue;
         decals.push({ pts: [[x, y - 0.07, z], [x + 0.07, y, z], [x, y + 0.07, z], [x - 0.07, y, z]], fill: (i + j) % 2 ? dot : rgba(trim, 0.7), normal: [0, 0, 1] });
       }
-    }
-    for (let k = -8; k <= 8; k++) {
-      const y = k * 0.1;
-      decals.push({ pts: [[1.42, y, 0.005], [1.5, y, 0.005]], stroke: shade(base, 0.15), width: 1.4, open: true, normal: [0, 0, 1] });
-      decals.push({ pts: [[-1.42, y, 0.005], [-1.5, y, 0.005]], stroke: shade(base, 0.15), width: 1.4, open: true, normal: [0, 0, 1] });
     }
     return [rbox(-1.42, -0.94, 0, 1.42, 0.94, 0.03, 0.3, base, { seg: 5, top: base, decals })];
   },

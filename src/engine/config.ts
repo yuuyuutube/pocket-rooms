@@ -8,7 +8,7 @@ export const ENGINE = {
   tileW: 96,
   /** Height of one floor tile diamond in world pixels. */
   tileH: 48,
-  /** World pixels per 1.0 height unit (1 unit == 1 tile edge, roughly 1 m). */
+  /** World pixels per 1.0 height unit (art units, not real-world metres). */
   zPx: 48,
   /** Default wall height in height units. */
   wallHeight: 3.1,

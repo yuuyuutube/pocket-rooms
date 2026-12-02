@@ -49,38 +49,19 @@ export function renderBackdrop(room: RoomData, res: number): Backdrop {
   const showR = room.wallData.right.visible;
   const P = (x: number, y: number, z: number) => gridToScreen(x, y, z);
 
-  const poly = (pts: Array<{ x: number; y: number }>, fill: string, stroke?: string, lw = 1.5) => {
+  const poly = (pts: Array<{ x: number; y: number }>, fill: string) => {
     ctx.beginPath();
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = lw;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    }
+
   };
 
   // ---- slab (front edges of the floor block)
   poly([P(0, d, 0), P(w, d, 0), P(w, d, -st), P(0, d, -st)], lighten(SLAB_COLOR, 0.05));
   poly([P(w, 0, 0), P(w, d, 0), P(w, d, -st), P(w, 0, -st)], shade(SLAB_COLOR, 0.18));
   poly([P(0, d, -st), P(w, d, -st), P(w, d, -st)], 'transparent');
-  const slabLine = shade(SLAB_COLOR, 0.55);
-  ctx.strokeStyle = slabLine;
-  ctx.lineWidth = 1.5;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (const p of [P(0, d, 0), P(0, d, -st), P(w, d, -st), P(w, 0, -st), P(w, 0, 0)]) ctx.lineTo(p.x, p.y);
-  ctx.stroke();
-  ctx.beginPath();
-  const c1 = P(w, d, 0), c2 = P(w, d, -st);
-  ctx.moveTo(c1.x, c1.y);
-  ctx.lineTo(c2.x, c2.y);
-  ctx.strokeStyle = rgba(slabLine, 0.45);
-  ctx.stroke();
-
   // ---- floor plan composed flat, then projected once
   const S = Math.max(16, Math.round(64 * res));
   const plan = document.createElement('canvas');
@@ -123,12 +104,6 @@ export function renderBackdrop(room: RoomData, res: number): Backdrop {
   );
   ctx.drawImage(plan, 0, 0);
   base();
-  ctx.strokeStyle = shade(SLAB_COLOR, 0.5);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  for (const p of [P(0, d, 0), P(w, d, 0), P(w, 0, 0)]) ctx.lineTo(p.x, p.y);
-  ctx.stroke();
-
   // ---- walls
   const WH = Math.round(H * ZP * (S / HALF_W) * 0.9);
   const strip = (len: number, mat: string) => {
@@ -159,7 +134,6 @@ export function renderBackdrop(room: RoomData, res: number): Backdrop {
     return c;
   };
 
-  const wallLine = '#9b7458';
   if (showR) {
     // right wall: plane y = 0, u -> x, v -> down from top
     const img = strip(w, room.wallData.right.wallpaper);
@@ -181,21 +155,12 @@ export function renderBackdrop(room: RoomData, res: number): Backdrop {
   // wall caps and end faces (thickness)
   const cap = '#f7e9d6';
   if (showR) {
-    poly([P(-(showL ? t : 0), -t, H), P(w, -t, H), P(w, 0, H), P(0, 0, H), ...(showL ? [P(-t, 0, H)] : [])], cap, wallLine);
-    poly([P(w, -t, H), P(w, 0, H), P(w, 0, -st), P(w, -t, -st)], shade(cap, 0.2), wallLine);
+    poly([P(-(showL ? t : 0), -t, H), P(w, -t, H), P(w, 0, H), P(0, 0, H), ...(showL ? [P(-t, 0, H)] : [])], cap);
+    poly([P(w, -t, H), P(w, 0, H), P(w, 0, -st), P(w, -t, -st)], shade(cap, 0.2));
   }
   if (showL) {
-    poly([P(-t, -(showR ? t : 0), H), P(0, 0, H), P(0, d, H), P(-t, d, H)], cap, wallLine);
-    poly([P(0, d, H), P(-t, d, H), P(-t, d, -st), P(0, d, -st)], lighten(cap, 0.02), wallLine);
-  }
-  // wall outlines
-  ctx.strokeStyle = wallLine;
-  ctx.lineWidth = 1.5;
-  ctx.lineJoin = 'round';
-  if (showR) {
-    ctx.beginPath();
-    for (const p of [P(0, 0, 0), P(0, 0, H)]) ctx.lineTo(p.x, p.y);
-    ctx.stroke();
+    poly([P(-t, -(showR ? t : 0), H), P(0, 0, H), P(0, d, H), P(-t, d, H)], cap);
+    poly([P(0, d, H), P(-t, d, H), P(-t, d, -st), P(0, d, -st)], lighten(cap, 0.02));
   }
   return { canvas, originX: b.left, originY: b.top, res };
 }

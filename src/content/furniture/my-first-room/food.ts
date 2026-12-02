@@ -17,7 +17,7 @@ export const coffeeCup = builtIn({
   artScale: 1.35,
   stackTags: ['small'],
   variants: [
-    { id: 'white', swatch: C.white, params: { cup: C.white, stripe: C.coral } },
+    { id: 'white', swatch: C.cream, params: { cup: '#f1e5cf', stripe: C.coral } },
     { id: 'pink', swatch: C.pink, params: { cup: C.pink, stripe: C.white } },
     { id: 'mint', swatch: C.mint, params: { cup: C.mint, stripe: C.white } },
   ],
@@ -26,13 +26,13 @@ export const coffeeCup = builtIn({
     const stripe = p.stripe ?? C.coral;
     return [
       plate(0.16, cup),
-      lathe(0, 0, 0.028, [[0, 0.075], [0.05, 0.1], [0.12, 0.115], [0.13, 0.118]], cup, {
+      lathe(0, 0, 0.028, [[0, 0.075], [0.05, 0.1], [0.15, 0.115], [0.17, 0.118]], cup, {
         open: true,
         inner: '#f3e7d6',
         liquid: { color: C.coffee, depth: 0.025 },
-        bands: [{ z0: 0.085, z1: 0.1, color: stripe }],
+        bands: [{ z0: 0.12, z1: 0.14, color: stripe }],
       }),
-      tube([[0.112, 0, 0.13], [0.165, 0, 0.125], [0.17, 0, 0.085], [0.105, 0, 0.065]], cup, 2.6),
+      tube([[0.112, 0, 0.18], [0.17, 0, 0.17], [0.18, 0, 0.11], [0.105, 0, 0.08]], cup, 3.2),
     ];
   },
 });

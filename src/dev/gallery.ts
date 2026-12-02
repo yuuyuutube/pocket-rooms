@@ -1,27 +1,60 @@
-/** Dev-only page: every built-in model in all rotations, for art review. */
+/** Development-only art review; all sprites use identical world-pixel scaling. */
 import { MY_FIRST_ROOM } from '../content/furniture/my-first-room';
 import { renderModel } from '../art/models';
+import { scaleReferenceSvg } from './scaleReference';
 
+const params = new URLSearchParams(location.search);
+const scale = Math.max(0.5, Math.min(3, Number(params.get('s')) || 1.5));
+const only = params.get('only');
+const variantsCount = Math.max(1, Math.min(8, Number(params.get('v')) || 1));
 const root = document.getElementById('g')!;
-const scale = Number(new URLSearchParams(location.search).get('s') ?? 1.5);
-const only = new URLSearchParams(location.search).get('only');
-root.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding:8px';
+const style = document.createElement('style');
+style.textContent = `
+*{box-sizing:border-box}body{margin:0;color:#30413e;font:15px/1.6 system-ui,sans-serif;background:#edf0ed}
+header{padding:20px 24px;background:#fff}h1{font-size:22px;margin:0 0 4px}p{margin:4px 0}a{color:#327b6a}
+nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}button{font:inherit;cursor:pointer;border:1px solid #bccbc4;border-radius:6px;background:#fff;padding:5px 12px;color:inherit}
+button[aria-pressed=true]{background:#335c50;color:white}main{padding:20px 24px}h2{font-size:18px;margin:0 0 6px}
+.refs,.models{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px}.refs{margin:16px 0 28px}
+figure{margin:0;padding:14px;background:var(--paper,#fff);border-radius:8px;overflow:auto}figcaption{font-weight:600;margin-bottom:8px}.views{display:flex;gap:10px;align-items:flex-end}.view{display:flex;flex-direction:column;align-items:center;gap:4px}.view small{font-size:12px;color:#789087}.hint{color:#637c70}img{display:block;max-width:none}
+`;
+document.head.appendChild(style);
+root.innerHTML = `<header><h1>家具美術檢視</h1><p>無描邊色塊 · 二頭身比例 · 四方向</p><nav><a href="./">回房間</a><span>底色</span><button data-paper="#ffffff" aria-pressed="true">白色</button><button data-paper="#d8ded8" aria-pressed="false">淺灰</button><button data-paper="#5c6463" aria-pressed="false">深灰</button><span>倍率 ${scale}×</span><a href="?s=1">1×</a><a href="?s=1.5">1.5×</a><a href="?s=2">2×</a><a href="?s=${scale}&v=8">全部配色</a></nav></header><main><section id="scale"><h2>二頭身比例基準</h2><p class="hint">同一倍率：站姿人偶高 1.5 單位（72 世界 px），頭與身體各 36 px。人偶僅供美術比較。</p><div class="refs"></div></section><h2>家具四方向</h2><p class="hint">每列依序為正面左向、正面右向、背面左向、背面右向。家具沿用實際世界尺寸。</p><div class="models"></div></main>`;
+for (const button of root.querySelectorAll<HTMLButtonElement>('[data-paper]')) {
+  button.onclick = () => {
+    document.body.style.setProperty('--paper', button.dataset.paper!);
+    for (const b of root.querySelectorAll('[data-paper]')) b.setAttribute('aria-pressed', String(b === button));
+  };
+}
+function img(svg: string, w: number, h: number, title: string): HTMLImageElement {
+  const image = new Image();
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  image.width = Math.ceil(w * scale); image.height = Math.ceil(h * scale);
+  image.alt = title;
+  return image;
+}
+for (const id of ['mfr-dining-chair', 'mfr-long-table', 'mfr-loveseat', 'mfr-bed', 'mfr-wardrobe']) {
+  const def = MY_FIRST_ROOM.find((d) => d.id === id)!;
+  const svg = scaleReferenceSvg(id);
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+  const figure = document.createElement('figure');
+  const caption = document.createElement('figcaption'); caption.textContent = def.name;
+  figure.append(caption, img(svg, Number(doc.getAttribute('width')), Number(doc.getAttribute('height')), `${def.name}與二頭身人偶比例`));
+  root.querySelector('.refs')!.appendChild(figure);
+}
 for (const def of MY_FIRST_ROOM) {
   if (only && !def.id.includes(only)) continue;
-  const variants = def.variants.length ? def.variants : [{ id: '-', params: {}, swatch: '' }];
-  for (const v of variants.slice(0, Number(new URLSearchParams(location.search).get('v') ?? 1))) {
-    const cell = document.createElement('div');
-    cell.style.cssText = 'background:#fffaf2;border-radius:8px;padding:6px;display:flex;align-items:flex-end;gap:4px';
+  for (const v of def.variants.slice(0, variantsCount)) {
+    const figure = document.createElement('figure');
+    const caption = document.createElement('figcaption'); caption.textContent = `${def.name} · ${v.id}`;
+    const views = document.createElement('div'); views.className = 'views';
     for (const r of def.availableRotations) {
       if (def.art.kind !== 'procedural') continue;
       const art = renderModel(def.art.model, v.params, r);
-      const img = new Image();
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art.svg);
-      img.width = art.width * scale;
-      img.height = art.height * scale;
-      img.title = `${def.name} r${r}`;
-      cell.appendChild(img);
+      const view = document.createElement('div'); view.className = 'view';
+      const label = document.createElement('small'); label.textContent = `方向 ${r}`;
+      view.append(img(art.svg, art.width, art.height, `${def.name} ${v.id} 方向 ${r}`), label);
+      views.appendChild(view);
     }
-    root.appendChild(cell);
+    figure.append(caption, views); root.querySelector('.models')!.appendChild(figure);
   }
 }

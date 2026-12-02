@@ -112,14 +112,14 @@ export const cushion = builtIn({
   model: (p) => {
     const fab = p.fab ?? C.pink;
     const acc = p.accent ?? C.white;
-    const z = 0.161;
+    const z = 0.181;
     return [
-      rbox(-0.22, -0.22, 0, 0.22, 0.22, 0.16, 0.1, fab, {
-        taper: 0.86,
-        seg: 5,
+      rbox(-0.2, -0.2, 0, 0.2, 0.2, 0.06, 0.1, shade(fab, 0.08), { taper: 1.1, seg: 6 }),
+      rbox(-0.22, -0.22, 0.06, 0.22, 0.22, 0.18, 0.12, fab, {
+        taper: 0.78,
+        seg: 6,
         decals: [
           { pts: heartXZ(0, 0, 0.07).map(([x, y]): P3 => [x, -y, z]), fill: acc, normal: [0, 0, 1] },
-          { pts: circ3([0, 0, z], [1, 0, 0], [0, 1, 0], 0.14, 24), fill: 'none', stroke: rgba(shade(fab, 0.4), 0.5), width: 1, normal: [0, 0, 1] },
         ],
       }),
     ];

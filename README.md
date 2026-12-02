@@ -15,7 +15,11 @@ npm test           # vitest：引擎規則、資料安全
 npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，路徑為相對路徑）
 ```
 
-開發用美術檢視頁：`http://localhost:5188/gallery.html`（所有家具四個方向；`?only=mfr-bed`、`?s=2` 放大）。
+開發用美術檢視頁：`http://localhost:5188/gallery.html`（二頭身比例人偶、家具四方向、白 / 灰底切換；`?only=mfr-bed` 篩選、`?s=2` 放大、`?v=8` 查看全部配色）。
+
+## 美術方向
+
+家具採用適合二頭身角色的比例、無描邊色塊與固定明暗分面。2026-12-02 已更新桌椅、沙發、床具與全套家具上色；角色人偶僅存在於美術檢視頁。完整尺度與製作規則見 [家具美術規範](docs/FURNITURE_ART_GUIDELINE.md)。
 
 ## 目前可以做什麼（STAGE 0–2）
 

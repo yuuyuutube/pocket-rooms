@@ -31,11 +31,6 @@ export function shade(c: string, t: number): string {
   return mix(s, '#000000', t * 0.12);
 }
 
-/** Line-art colour derived from the fill so outlines stay soft and coloured. */
-export function outlineOf(c: string): string {
-  return mix(shade(c, 0.62), '#4a2f2a', 0.35);
-}
-
 export function rgba(c: string, a: number): string {
   const { r, g, b } = hexToRgb(c);
   return `rgba(${r},${g},${b},${a})`;

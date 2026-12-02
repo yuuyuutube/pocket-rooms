@@ -41,19 +41,10 @@ function planks(base: string, seam: string): FloorMaterial['paint'] {
         const v = hash(gy, t0, 3);
         ctx.fillStyle = v < 0.33 ? base : v < 0.66 ? lighten(base, 0.07) : shade(base, 0.06);
         ctx.fillRect(x0, r * ph, s * 2, ph);
-        ctx.strokeStyle = rgba(seam, 0.18);
-        ctx.lineWidth = s / 90;
-        for (let g = 0; g < 2; g++) {
-          const yy = r * ph + ph * (0.3 + 0.4 * hash(gy, t0, g + 9));
-          ctx.beginPath();
-          ctx.moveTo(x0 + s * 0.1, yy);
-          ctx.bezierCurveTo(x0 + s * 0.6, yy - ph * 0.12, x0 + s * 1.2, yy + ph * 0.12, x0 + s * 1.9, yy);
-          ctx.stroke();
-        }
-        ctx.fillStyle = rgba(seam, 0.55);
+        ctx.fillStyle = rgba(seam, 0.22);
         ctx.fillRect(x0 - s / 128, r * ph, s / 64, ph);
       }
-      ctx.fillStyle = rgba(seam, 0.5);
+      ctx.fillStyle = rgba(seam, 0.22);
       ctx.fillRect(0, r * ph, s, s / 96);
       ctx.fillStyle = rgba('#ffffff', 0.12);
       ctx.fillRect(0, r * ph + s / 96, s, s / 96);
