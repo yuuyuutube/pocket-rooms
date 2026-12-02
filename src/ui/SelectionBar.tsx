@@ -1,7 +1,7 @@
 /** Floating actions next to the selected furniture. Follows the camera. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useDismiss, useStudio, useViewport } from './hooks';
-import { Icon, IconButton } from './components/controls';
+import { Icon, IconButton, swatchStyle } from './components/controls';
 import * as I from './icons';
 
 export function SelectionBar() {
@@ -57,7 +57,7 @@ export function SelectionBar() {
               aria-checked={v.id === cur}
               aria-label={v.id}
               class={`swatch sm ${v.id === cur ? 'is-on' : ''}`}
-              style={{ background: v.swatch }}
+              style={swatchStyle(v.swatch)}
               onClick={() => v.id !== cur && studio.setVariant(v.id)}
             />
           ))}

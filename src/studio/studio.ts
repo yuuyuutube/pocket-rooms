@@ -4,10 +4,10 @@
  */
 import { ENGINE } from '../engine/config';
 import { gridToScreen, screenToGrid, screenToWall, type Vec2 } from '../engine/iso';
-import { nearestRotation } from '../engine/geometry';
+import { isSpatial, nearestRotation } from '../engine/geometry';
 import {
-  computeDrop, floorTarget, resolveCandidate, roomShape, surfaceTarget, validatePlacement,
-  applyDrop, type DropTarget,
+  computeDrop, planeTarget, resolveCandidate, roomShape, snapZ, surfaceTarget, validatePlacement,
+  applyDrop, type DropTarget, type SpatialDropOpts,
 } from '../engine/placement';
 import { resolveRoom, resolvedSurfaces, subtreeIds, type ResolvedMap, type ResolvedInstance } from '../engine/resolve';
 import {
@@ -47,6 +47,14 @@ export interface StudioState {
   bump: number;
   /** Increments when the camera moves (floating UI repositions). */
   viewTick: number;
+  /** Spatial building: height plane for placing (used when heightAuto is off). */
+  buildZ: number;
+  /** Height snap step (one of ENGINE.zSnapOptions). */
+  zSnap: number;
+  /** Auto height: spatial items snap onto faces they touch, else rest on the floor. */
+  heightAuto: boolean;
+  /** Height of the spatial ghost currently shown (null when none). */
+  ghostZ: number | null;
 }
 
 export interface UiBridge {
@@ -55,8 +63,8 @@ export interface UiBridge {
 }
 
 type Drag =
-  | { kind: 'pending'; id: string; start: Vec2 }
-  | { kind: 'move'; rootId: string; ids: Set<string>; base: ResolvedMap; startRoom: RoomData; rotation: Rotation; grab: Vec2; target?: DropTarget; valid: boolean }
+  | { kind: 'pending'; id: string; start: Vec2; hits: string[]; wasSelected: boolean }
+  | { kind: 'move'; rootId: string; ids: Set<string>; base: ResolvedMap; startRoom: RoomData; rotation: Rotation; grab: Vec2; target?: DropTarget; valid: boolean; z0: number }
   | { kind: 'place'; pressed: boolean; target?: DropTarget; valid: boolean; instId: string }
   | { kind: 'paint'; start: [number, number]; cells: Map<string, [number, number]>; last?: [number, number] };
 
@@ -77,6 +85,7 @@ export class Studio {
     this.state = {
       room, mode: 'edit', tool: { kind: 'select' }, selection: null, canUndo: false, canRedo: false,
       save: 'saved', rooms: [], favorites: [], recents: [], showGrid: true, photo: false, dragging: false, bump: 0, viewTick: 0,
+      buildZ: 0, zSnap: ENGINE.zSnapDefault, heightAuto: true, ghostZ: null,
     };
   }
 
@@ -114,6 +123,7 @@ export class Studio {
       ghostIds: d?.ghost ?? new Set(),
       ghostValid: d?.valid ?? true,
       highlights: d?.highlights ?? [],
+      buildPlane: this.buildPlane(),
     });
   }
 
@@ -244,7 +254,7 @@ export class Studio {
     this.drag = undefined;
     this.display = undefined;
     if (had) {
-      this.set({ dragging: false });
+      this.set({ dragging: false, ghostZ: null });
       return true;
     }
     return false;
@@ -307,9 +317,12 @@ export class Studio {
       this.commit(setWallpaper(this.state.room, side, tool.material));
       return 'drag';
     }
-    const hit = this.scene.pick(p);
-    if (!hit) return 'pan';
-    this.drag = { kind: 'pending', id: hit, start: p };
+    const hits = this.scene.pickAll(p);
+    if (!hits.length) return 'pan';
+    // pressing on the current selection drags it even when something else is drawn on top
+    const sel = this.state.selection;
+    const wasSelected = !!sel && hits.includes(sel);
+    this.drag = { kind: 'pending', id: wasSelected ? sel! : hits[0], start: p, hits, wasSelected };
     void info;
     return 'drag';
   }
@@ -336,7 +349,11 @@ export class Studio {
     if (!d) return;
     if (d.kind === 'pending') {
       this.drag = undefined;
-      this.select(d.id);
+      // clicking the selection again cycles through everything stacked under the pointer
+      if (d.wasSelected && d.hits.length > 1) {
+        const i = d.hits.indexOf(d.id);
+        this.select(d.hits[(i + 1) % d.hits.length]);
+      } else this.select(d.id);
       return;
     }
     if (d.kind === 'move') {
@@ -415,7 +432,7 @@ export class Studio {
     const without = { ...room, furnitureInstances: room.furnitureInstances.filter((i) => !ids.has(i.instanceId)) };
     const base = resolveRoom(without, this.catalog);
     const anchor = gridToScreen((res.box.x0 + res.box.x1) / 2, (res.box.y0 + res.box.y1) / 2, res.box.z0);
-    this.drag = { kind: 'move', rootId: id, ids, base, startRoom: room, rotation: res.absRot, grab: { x: start.x - anchor.x, y: start.y - anchor.y }, valid: true };
+    this.drag = { kind: 'move', rootId: id, ids, base, startRoom: room, rotation: res.absRot, grab: { x: start.x - anchor.x, y: start.y - anchor.y }, valid: true, z0: res.box.z0 };
     this.state = { ...this.state, selection: id, dragging: true };
   }
 
@@ -426,7 +443,8 @@ export class Studio {
     const def = this.catalog.get(inst.furnitureId);
     if (!def) return;
     const point = { x: p.x - d.grab.x, y: p.y - d.grab.y };
-    const target = computeDrop({ shape: roomShape(d.startRoom), resolved: d.base, drawOrder: this.scene.order, def, rotation: d.rotation, point, exclude: d.ids });
+    const spatial: SpatialDropOpts = { plane: d.z0, contact: this.state.heightAuto, zSnap: this.state.zSnap };
+    const target = computeDrop({ shape: roomShape(d.startRoom), resolved: d.base, drawOrder: this.scene.order, def, rotation: d.rotation, point, exclude: d.ids, spatial });
     if (!target) return;
     const cand = resolveCandidate(inst, def, target, d.base);
     const v = validatePlacement(roomShape(d.startRoom), d.base, cand, d.ids);
@@ -441,7 +459,7 @@ export class Studio {
     if (d?.kind !== 'move') return;
     this.drag = undefined;
     this.display = undefined;
-    this.state = { ...this.state, dragging: false };
+    this.state = { ...this.state, dragging: false, ghostZ: null };
     if (!d.valid || !d.target) {
       this.set({ bump: this.state.bump + 1 });
       return;
@@ -488,7 +506,8 @@ export class Studio {
     const room = this.state.room;
     const resolved = this.resolved();
     const point = def.placementType === 'wall' ? { x: p.x, y: p.y + (def.height * ENGINE.zPx) / 2 } : p;
-    const target = computeDrop({ shape: roomShape(room), resolved, drawOrder: this.scene.order, def, rotation: tool.rotation, point, exclude: new Set() });
+    const spatial: SpatialDropOpts = { plane: this.state.heightAuto ? 0 : this.state.buildZ, contact: this.state.heightAuto, zSnap: this.state.zSnap };
+    const target = computeDrop({ shape: roomShape(room), resolved, drawOrder: this.scene.order, def, rotation: tool.rotation, point, exclude: new Set(), spatial });
     if (!target) {
       d.target = undefined;
       this.display = undefined;
@@ -510,7 +529,7 @@ export class Studio {
     d.pressed = false;
     if (!d.target || !d.valid) {
       this.set({ bump: this.state.bump + 1 });
-      if (touch) { this.drag = undefined; this.display = undefined; this.renderScene(); }
+      if (touch) { this.drag = undefined; this.display = undefined; this.set({ dragging: false, ghostZ: null }); }
       return;
     }
     const def = this.catalog.get(tool.defId)!;
@@ -518,6 +537,7 @@ export class Studio {
     this.touchRecent(def.id);
     this.lastPlacedId = inst.instanceId;
     this.drag = touch ? undefined : { kind: 'place', pressed: false, valid: false, instId: newId('fi') };
+    if (touch) this.state = { ...this.state, dragging: false, ghostZ: null };
     this.commit(addInstances(this.state.room, [inst]), { keepSelection: false });
     if (!touch && this.hoverPoint) this.updatePlace(this.hoverPoint);
   }
@@ -536,9 +556,9 @@ export class Studio {
     const resolved = resolveRoom(room, this.catalog);
     const highlights: Highlight[] = [];
     if (cand.wall) highlights.push({ kind: 'wall', wall: cand.wall, box: cand.box, valid });
-    else highlights.push({ kind: 'box', box: cand.box, valid });
+    else highlights.push({ kind: 'box', box: cand.box, valid, spatial: cand.spatial });
     this.display = { room, resolved, ghost, valid, highlights };
-    this.state = { ...this.state, dragging: true };
+    this.state = { ...this.state, dragging: true, ghostZ: cand.spatial ? cand.box.z0 : null };
     this.emit();
   }
 
@@ -641,7 +661,7 @@ export class Studio {
         const surf = parent && resolvedSurfaces(parent).find((s) => s.surfaceId === r.inst.surfaceId);
         if (surf) target = surfaceTarget(surf, def, next, c);
       } else {
-        target = floorTarget(shape, def, next, { x: c.x, y: c.y });
+        target = planeTarget(shape, def, next, { x: c.x, y: c.y }, r.box.z0);
       }
     }
     if (!target) return this.bumpIt();
@@ -709,16 +729,21 @@ export class Studio {
     const c = { x: (orig.box.x0 + orig.box.x1) / 2, y: (orig.box.y0 + orig.box.y1) / 2 };
     const step = Number.isInteger(def.footprint.w) && Number.isInteger(def.footprint.d) ? 1 : 0.25;
     const rot = orig.absRot;
-    for (let ring = 1; ring < 30; ring++) {
-      for (let dy = -ring; dy <= ring; dy++) {
-        for (let dx = -ring; dx <= ring; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-          const t = floorTarget(shape, def, rot, { x: c.x + dx * step, y: c.y + dy * step });
-          if (tryT(t)) return t;
+    const ringSearch = (z: number, from: number, to: number) => {
+      for (let ring = from; ring < to; ring++) {
+        for (let dy = -ring; dy <= ring; dy++) {
+          for (let dx = -ring; dx <= ring; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+            const t = planeTarget(shape, def, rot, { x: c.x + dx * step, y: c.y + dy * step }, z);
+            if (tryT(t)) return t;
+          }
         }
       }
-    }
-    return undefined;
+      return undefined;
+    };
+    if (!orig.spatial) return ringSearch(0, 1, 30);
+    // spatial: next to it at the same height, then stacked on top, then further away
+    return ringSearch(orig.box.z0, 1, 3) ?? ringSearch(orig.box.z1, 0, 1) ?? ringSearch(orig.box.z0, 3, 30);
   }
 
   async deleteSelected() {
@@ -731,6 +756,88 @@ export class Studio {
       if (!ok) return;
     }
     this.commit(removeInstances(room, [r.inst.instanceId]), { keepSelection: false });
+  }
+
+  // ------------------------------------------------------------------ spatial height
+  /** What the height controls act on right now. */
+  heightTarget(): 'place' | 'selection' | null {
+    if (this.state.mode !== 'edit' || this.state.photo) return null;
+    const t = this.state.tool;
+    if (t.kind === 'place') {
+      const def = this.catalog.get(t.defId);
+      return def && isSpatial(def) ? 'place' : null;
+    }
+    if (t.kind === 'select') return this.selected()?.spatial ? 'selection' : null;
+    return null;
+  }
+
+  /** Height plane drawn in the scene while placing on a fixed height. */
+  private buildPlane(): number | null {
+    return this.heightTarget() === 'place' && !this.state.heightAuto ? this.state.buildZ : null;
+  }
+
+  setZSnap(step: number) {
+    if (!ENGINE.zSnapOptions.includes(step)) return;
+    this.set({ zSnap: step });
+  }
+
+  setHeightAuto(on: boolean) {
+    this.state = { ...this.state, heightAuto: on };
+    this.refreshGhost();
+  }
+
+  /** Sets the placing height (switches to a fixed height plane). */
+  setBuildZ(z: number) {
+    const zz = Math.max(0, Math.min(ENGINE.maxBuildHeight, Math.round(z * 1e6) / 1e6));
+    this.state = { ...this.state, buildZ: zz, heightAuto: false };
+    this.refreshGhost();
+  }
+
+  private refreshGhost() {
+    const p = this.hoverPoint ?? this.lastPointer;
+    if (this.drag?.kind === 'place' && p) this.updatePlace(p);
+    else this.emit();
+  }
+
+  /** Next height on the snap grid in direction `dir` (+1 up, -1 down). */
+  private stepZ(z: number, dir: 1 | -1): number {
+    const s = this.state.zSnap;
+    const k = z / s;
+    const next = dir > 0 ? Math.floor(k + 1e-6) + 1 : Math.ceil(k - 1e-6) - 1;
+    return snapZ(next * s, s);
+  }
+
+  /** Raise (+1) or lower (-1) the placing height or the selected spatial item by one snap step. */
+  nudgeHeight(dir: 1 | -1) {
+    const target = this.heightTarget();
+    if (target === 'place') {
+      const from = this.state.heightAuto ? (this.state.ghostZ ?? this.state.buildZ) : this.state.buildZ;
+      const def = this.state.tool.kind === 'place' ? this.catalog.get(this.state.tool.defId) : undefined;
+      const top = ENGINE.maxBuildHeight - (def?.height ?? 0);
+      const z = Math.max(0, Math.min(top, this.stepZ(from, dir)));
+      this.state = { ...this.state, buildZ: z, heightAuto: false };
+      this.refreshGhost();
+      return;
+    }
+    if (target !== 'selection') return;
+    const r = this.selected()!;
+    if (dir < 0 && r.box.z0 <= 1e-6) return this.bumpIt();
+    this.moveSelectedTo(Math.max(0, this.stepZ(r.box.z0, dir)));
+  }
+
+  /** Moves the selected spatial item to height z (same x / y). Rejected moves shake the UI. */
+  moveSelectedTo(z: number) {
+    const r = this.selected();
+    if (!r?.spatial) return;
+    const room = this.state.room;
+    const ids = new Set(subtreeIds(room, r.inst.instanceId));
+    const without = { ...room, furnitureInstances: room.furnitureInstances.filter((i) => !ids.has(i.instanceId)) };
+    const base = resolveRoom(without, this.catalog);
+    const t: DropTarget = { kind: 'spatial', rotation: r.absRot, position: { x: r.box.x0, y: r.box.y0, z: Math.round(z * 1e6) / 1e6 } };
+    if (t.position.z === r.box.z0) return;
+    const cand = resolveCandidate(r.inst, r.def, t, base);
+    if (!validatePlacement(roomShape(room), base, cand, ids).ok) return this.bumpIt();
+    this.commit(replaceInstance(room, applyDrop(r.inst, t)));
   }
 
   // ------------------------------------------------------------------ room settings

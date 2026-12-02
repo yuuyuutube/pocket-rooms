@@ -8,7 +8,7 @@ import { ENGINE, HALF_H, HALF_W } from '../engine/config';
 import { depthSort, type SortItem } from '../engine/depthSort';
 import type { AABB } from '../engine/geometry';
 import { isFlatWallItem } from '../engine/geometry';
-import { clamp, gridToScreen, type Vec2 } from '../engine/iso';
+import { boxScreenRect, clamp, gridToScreen, type Vec2 } from '../engine/iso';
 import type { ResolvedInstance, ResolvedMap } from '../engine/resolve';
 import type { RoomData } from '../model/types';
 import { backdropBounds, renderBackdrop } from './backdrop';
@@ -20,6 +20,8 @@ export interface Highlight {
   cells?: Array<[number, number]>;
   wall?: 'left' | 'right';
   valid: boolean;
+  /** Spatial items also get a ground projection and vertical guide lines. */
+  spatial?: boolean;
 }
 
 export interface SceneInput {
@@ -32,6 +34,8 @@ export interface SceneInput {
   highlights: Highlight[];
   /** Hide one subtree entirely (unused for now, kept for drag variants). */
   hidden?: Set<string>;
+  /** Height of the fixed build plane to show as a grid (null / undefined: none). */
+  buildPlane?: number | null;
 }
 
 interface ItemView {
@@ -240,7 +244,9 @@ export class RoomScene {
   }
 
   private syncShadow(v: ItemView, r: ResolvedInstance, ghost: boolean) {
-    const wants = r.def.placementType === 'floor' && r.def.collisionType !== 'none' && !r.missing;
+    // floating spatial items cast no contact shadow (a blob far below would read as a different object)
+    const floating = !!r.spatial && r.box.z0 > 0.01;
+    const wants = r.def.placementType === 'floor' && r.def.collisionType !== 'none' && !r.missing && !floating;
     if (!wants) {
       if (v.shadow) { v.shadow.destroy(); v.shadow = undefined; }
       return;
@@ -314,6 +320,7 @@ export class RoomScene {
           f.fill({ color: 0xffffff, alpha: 0.28 }).stroke({ width: 1.5, color: ACCENT, alpha: 0.8 });
         }
       } else if (h.kind === 'box' && h.box) {
+        if (h.spatial) this.drawGuides(h.box, color);
         const g = h.box.z0 > 0.01 ? o : f;
         diamond(g, h.box, h.box.z0);
         g.fill({ color, alpha: 0.28 }).stroke({ width: 2, color, alpha: 0.9 });
@@ -334,11 +341,49 @@ export class RoomScene {
           : [gridToScreen(0, b.y0, b.z0), gridToScreen(0, b.y1, b.z0), gridToScreen(0, b.y1, b.z1), gridToScreen(0, b.y0, b.z1)];
         o.poly(pts.flatMap((p) => [p.x, p.y])).stroke({ width: 2.5, color: ACCENT, alpha: 0.95 });
       } else {
+        if (sel.spatial) this.drawGuides(b, ACCENT);
         const g = sel.box.z0 > 0.01 ? o : f;
         diamond(g, b, b.z0);
         g.fill({ color: ACCENT, alpha: 0.16 }).stroke({ width: 2.5, color: ACCENT, alpha: 0.95 });
       }
     }
+    if (input.buildPlane != null && input.buildPlane > 0.001) this.drawBuildPlane(input.room, input.buildPlane);
+  }
+
+  /** Ground projection of a raised box plus vertical guide lines from its three front corners. */
+  private drawGuides(b: AABB, color: number) {
+    if (b.z0 <= 0.01) return;
+    const f = this.floorFx;
+    const o = this.overlayFx;
+    const ground = [gridToScreen(b.x0, b.y0, 0), gridToScreen(b.x1, b.y0, 0), gridToScreen(b.x1, b.y1, 0), gridToScreen(b.x0, b.y1, 0)];
+    f.poly(ground.flatMap((p) => [p.x, p.y])).fill({ color, alpha: 0.14 }).stroke({ width: 1.5, color, alpha: 0.6 });
+    for (const [x, y] of [[b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as const) {
+      const top = gridToScreen(x, y, b.z0);
+      const bottom = gridToScreen(x, y, 0);
+      // dotted line, drawn as short dashes so it reads as a guide rather than an object edge
+      const len = bottom.y - top.y;
+      for (let t = 0; t < len; t += 9) o.moveTo(top.x, top.y + t).lineTo(top.x, top.y + Math.min(len, t + 5));
+    }
+    o.stroke({ width: 1.5, color, alpha: 0.75 });
+  }
+
+  /** Fixed build height: a light grid over the room at that height. */
+  private drawBuildPlane(room: RoomData, z: number) {
+    const o = this.overlayFx;
+    const { w, d } = room.size;
+    const corners = [gridToScreen(0, 0, z), gridToScreen(w, 0, z), gridToScreen(w, d, z), gridToScreen(0, d, z)];
+    o.poly(corners.flatMap((p) => [p.x, p.y])).fill({ color: 0x6db9de, alpha: 0.07 });
+    for (let x = 0; x <= w; x++) {
+      const a = gridToScreen(x, 0, z);
+      const b = gridToScreen(x, d, z);
+      o.moveTo(a.x, a.y).lineTo(b.x, b.y);
+    }
+    for (let y = 0; y <= d; y++) {
+      const a = gridToScreen(0, y, z);
+      const b = gridToScreen(w, y, z);
+      o.moveTo(a.x, a.y).lineTo(b.x, b.y);
+    }
+    o.stroke({ width: 1, color: 0x3f8fbf, alpha: 0.28 });
   }
 
   // ------------------------------------------------------------ picking
@@ -360,6 +405,14 @@ export class RoomScene {
       return undefined;
     };
     return tryList(this.drawOrder) ?? tryList(this.rugOrder);
+  }
+
+  /** Every instance under a world point, front-most first (pixel accurate). */
+  pickAll(p: Vec2): string[] {
+    const out: string[] = [];
+    let guard = 0;
+    for (let id = this.pick(p); id && guard < 64; id = this.pick(p, (x) => !out.includes(x)), guard++) out.push(id);
+    return out;
   }
 
   /** Screen (client) rect of an instance, for floating UI. */
@@ -401,6 +454,16 @@ export class RoomScene {
   /** Fit the whole room inside the viewport, leaving room for UI chrome. */
   fit(room: RoomData, insets = { top: 64, bottom: 24, left: 16, right: 16 }) {
     const b = backdropBounds(room);
+    // tall builds (spatial stacks above the walls) stay in view
+    if (this.last?.room.id === room.id) {
+      for (const r of this.last.resolved.values()) {
+        const q = boxScreenRect(r.box.x0, r.box.y0, r.box.z0, r.box.x1, r.box.y1, r.box.z1);
+        b.left = Math.min(b.left, q.left);
+        b.right = Math.max(b.right, q.right);
+        b.top = Math.min(b.top, q.top - 8);
+        b.bottom = Math.max(b.bottom, q.bottom);
+      }
+    }
     const vw = this.app.screen.width - insets.left - insets.right;
     const vh = this.app.screen.height - insets.top - insets.bottom;
     const z = clamp(Math.min(vw / (b.right - b.left), vh / (b.bottom - b.top)), ENGINE.minZoom, 1.6);

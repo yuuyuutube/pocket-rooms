@@ -117,8 +117,20 @@ export class InputController {
     if (e.pointerType === 'mouse' && !this.ptrs.size) this.studio.hoverLeave();
   };
 
+  private wheelAcc = 0;
+
   private wheel = (e: WheelEvent) => {
     e.preventDefault();
+    if (e.shiftKey && this.studio.heightTarget()) {
+      // Shift + wheel: one height step per notch (browsers may report it as horizontal scroll)
+      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      this.wheelAcc += e.deltaMode === 1 ? d * 40 : d;
+      if (Math.abs(this.wheelAcc) >= 50) {
+        this.studio.nudgeHeight(this.wheelAcc < 0 ? 1 : -1);
+        this.wheelAcc = 0;
+      }
+      return;
+    }
     if (e.ctrlKey) {
       // trackpad pinch
       this.studio.scene.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01));

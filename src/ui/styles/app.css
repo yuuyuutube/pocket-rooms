@@ -430,6 +430,76 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
 .tile-fav.is-on { opacity: 1; color: var(--accent); }
 @media (hover: hover) { .tile:hover .tile-fav { opacity: 1; } }
 
+/* ---------------------------------------------------------- height panel (spatial building) */
+.height-panel {
+  position: absolute;
+  left: 10px;
+  bottom: calc(var(--inv-h) + 14px + var(--safe-b));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--ui);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  transition: bottom 0.22s ease;
+  animation: rise 0.14s ease-out;
+}
+.height-panel.shake { animation: shake 0.36s ease; }
+.height-val {
+  min-width: 44px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.height-track {
+  position: relative;
+  width: 36px;
+  height: 104px;
+  border-radius: 10px;
+  background: var(--ui-2);
+  cursor: ns-resize;
+  touch-action: none;
+}
+.height-track::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.height-fill {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+.height-knob {
+  position: absolute;
+  left: 50%;
+  width: 22px;
+  height: 12px;
+  margin: -6px 0 0 -11px;
+  border-radius: 6px;
+  background: #fff;
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 1px 3px rgba(120, 80, 90, 0.25);
+}
+.height-panel .seg { flex-direction: column; }
+.height-panel .seg-item { min-width: 36px; height: 30px; padding: 0; font-size: 14px; }
+.height-panel.is-auto .height-knob { border-style: dashed; }
+
 /* ---------------------------------------------------------- floating bars */
 .selbar, .toolbar, .photobar {
   display: flex;
@@ -442,7 +512,16 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
 }
 .selbar { position: absolute; z-index: 5; animation: rise 0.14s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
-.variant-row { display: flex; gap: 6px; padding: 0 8px; }
+.variant-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  max-width: min(46vw, 320px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.variant-row::-webkit-scrollbar { display: none; }
 .toolbar {
   position: absolute;
   left: 50%;

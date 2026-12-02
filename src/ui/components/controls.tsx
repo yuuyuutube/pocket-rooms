@@ -109,25 +109,32 @@ export function Stepper({ value, min, max, onChange, icon, label }: { value: num
   );
 }
 
+const CHECKER = 'conic-gradient(#ddd 25%, #fff 0 50%, #ddd 0 75%, #fff 0)';
+
+/** Inline style for a colour swatch; #rrggbbaa colours are shown over a checkerboard. */
+export function swatchStyle(color: string, size?: number): JSX.CSSProperties {
+  const base: JSX.CSSProperties = size ? { width: size, height: size } : {};
+  if (color === 'transparent') return base;
+  if (/^#[0-9a-f]{8}$/i.test(color) && !/ff$/i.test(color)) {
+    return { ...base, backgroundImage: `linear-gradient(${color}, ${color}), ${CHECKER}`, backgroundSize: '100% 100%, 10px 10px' };
+  }
+  return { ...base, background: color };
+}
+
 export function Swatches({ colors, value, onChange, label, size = 26 }: { colors: Array<{ id: string; color: string; label?: string }>; value?: string; onChange: (id: string) => void; label: string; size?: number }) {
   return (
     <div class="swatches" role="radiogroup" aria-label={label}>
-      {colors.map((c) => {
-        // #rrggbbaa swatches (translucent materials) are shown over a checkerboard
-        const alpha = /^#[0-9a-f]{8}$/i.test(c.color) && !/ff$/i.test(c.color);
-        const clear = c.color === 'transparent' || alpha;
-        return (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={c.id === value}
-            aria-label={c.label ?? c.id}
-            class={`swatch ${c.id === value ? 'is-on' : ''} ${clear ? 'is-clear' : ''}`}
-            style={{ width: size, height: size, backgroundColor: c.color === 'transparent' ? undefined : alpha ? undefined : c.color, ...(alpha ? { backgroundImage: `linear-gradient(${c.color}, ${c.color}), conic-gradient(#ddd 25%, #fff 0 50%, #ddd 0 75%, #fff 0)`, backgroundSize: '100% 100%, 10px 10px' } : {}) }}
-            onClick={() => onChange(c.id)}
-          />
-        );
-      })}
+      {colors.map((c) => (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={c.id === value}
+          aria-label={c.label ?? c.id}
+          class={`swatch ${c.id === value ? 'is-on' : ''} ${c.color === 'transparent' ? 'is-clear' : ''}`}
+          style={swatchStyle(c.color, size)}
+          onClick={() => onChange(c.id)}
+        />
+      ))}
     </div>
   );
 }

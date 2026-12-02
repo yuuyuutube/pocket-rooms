@@ -1,7 +1,7 @@
 /** Contextual bar for the active tool (placing furniture, painting floor, wallpaper). */
 import { useEffect, useState } from 'preact/hooks';
 import { useStudio } from './hooks';
-import { IconButton, Segmented } from './components/controls';
+import { IconButton, Segmented, swatchStyle } from './components/controls';
 import { furnitureThumb, materialThumb } from './thumbs';
 import { floorMaterial, wallMaterial } from '../art/materials';
 import { rememberBrush } from './Inventory';
@@ -38,7 +38,7 @@ export function ToolBar() {
                 aria-checked={v.id === t.variant}
                 aria-label={v.id}
                 class={`swatch sm ${v.id === t.variant ? 'is-on' : ''}`}
-                style={{ background: v.swatch }}
+                style={swatchStyle(v.swatch)}
                 onClick={() => studio.setPlaceVariant(v.id)}
               />
             ))}

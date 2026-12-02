@@ -5,6 +5,7 @@ import { TopBar } from './TopBar';
 import { Inventory } from './Inventory';
 import { SelectionBar } from './SelectionBar';
 import { ToolBar } from './ToolBar';
+import { HeightPanel } from './HeightPanel';
 import { WorldPanel } from './WorldPanel';
 import { PhotoMode } from './PhotoMode';
 import { IconButton } from './components/controls';
@@ -54,6 +55,7 @@ function Shell() {
       {!s.photo && <TopBar onWorld={openWorld} />}
       {editing && <SelectionBar />}
       {editing && <ToolBar />}
+      {editing && <HeightPanel />}
       <div class="zoombar">
         <IconButton icon={I.mdiMagnifyPlusOutline} label="放大" size="sm" onClick={() => zoomBy(studio, 1.25)} />
         <IconButton icon={I.mdiMagnifyMinusOutline} label="縮小" size="sm" onClick={() => zoomBy(studio, 0.8)} />

@@ -55,6 +55,9 @@ export function installShortcuts(studio: Studio, input: InputController, isBlock
       studio.escape();
     } else if (k === 'g') {
       studio.toggleGrid();
+    } else if (k === 'pageup' || k === 'pagedown') {
+      e.preventDefault();
+      studio.nudgeHeight(k === 'pageup' ? 1 : -1);
     }
   };
   const up = (e: KeyboardEvent) => {
