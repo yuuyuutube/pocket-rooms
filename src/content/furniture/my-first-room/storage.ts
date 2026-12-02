@@ -1,4 +1,4 @@
-import { ball, box, frontRect, rbox, type Prim, type Decal } from '../../../art/iso3d';
+import { ball, box, curvedFront, ellipsoid, frontRect, rbox, type Prim, type Decal, type P3 } from '../../../art/iso3d';
 import { lighten, rgba, shade } from '../../../art/color';
 import { builtIn, surface } from '../../define';
 import { C, SERIES_ID, rng } from './palette';
@@ -30,6 +30,7 @@ function bookRow(x0: number, x1: number, z: number, maxH: number, y0: number, y1
 
 export const bookcase = builtIn({
   id: 'mfr-bookcase',
+  joinedSurfaces: true,
   name: '書櫃',
   category: 'storage',
   collectionId: SERIES_ID,
@@ -61,7 +62,7 @@ export const bookcase = builtIn({
       const next = shelves[i + 1] ?? 1.86;
       if (i === 2) {
         prims.push(...bookRow(-0.88, -0.05, top, next - top - 0.05, y0 + 0.08, y1 - 0.04, 31 + i));
-        prims.push(ballGlobe(0.45, -0.1, top));
+        prims.push(...globe(0.45, -0.1, top));
       } else {
         prims.push(...bookRow(-0.88, 0.88, top, next - top - 0.05, y0 + 0.08, y1 - 0.04, 17 + i * 7));
       }
@@ -70,12 +71,15 @@ export const bookcase = builtIn({
   },
 });
 
-function ballGlobe(x: number, y: number, z: number): Prim {
-  return ball(x, y, z + 0.16, 0.14, C.sky, {
-    decals: [
-      { pts: [[x - 0.06, y + 0.1, z + 0.2], [x + 0.02, y + 0.13, z + 0.22], [x + 0.06, y + 0.12, z + 0.15], [x - 0.02, y + 0.1, z + 0.12]], fill: C.leaf, normal: [0, 1, 0] },
-    ],
-  });
+function globe(x: number, y: number, z: number): Prim[] {
+  const center: P3 = [x, y, z + 0.16], radii: P3 = [0.11, 0.11, 0.125];
+  return [
+    rbox(x - 0.05, y - 0.05, z, x + 0.05, y + 0.05, z + 0.05, 0.02, C.gold),
+    ellipsoid(center, radii, C.sky, { decals: [
+      ...curvedFront(center, radii, x - 0.025, z + 0.17, 0.045, 0.06, C.leaf),
+      ...curvedFront(center, radii, x + 0.04, z + 0.2, 0.025, 0.035, C.leaf),
+    ] }),
+  ];
 }
 
 function doorPanel(x0: number, x1: number, z0: number, z1: number, yf: number, col: string): Decal[] {

@@ -4,7 +4,7 @@ import type { CategoryId, FurnitureDefinition, PlacementType, Rotation, SurfaceD
 import { SCHEMA_VERSION } from '../model/types';
 
 /** Built-in definitions use a fixed timestamp so exports stay stable. */
-const BUILT_IN_TIME = Date.UTC(2026, 11, 2, 2);
+const BUILT_IN_TIME = Date.UTC(2026, 11, 2, 3);
 
 export interface BuiltInSpec {
   id: string;

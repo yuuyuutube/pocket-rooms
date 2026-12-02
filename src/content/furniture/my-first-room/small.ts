@@ -235,7 +235,8 @@ export const alarmClock = builtIn({
   model: (p) => {
     const body = p.body ?? C.red;
     const yf = 0.0605;
-    const cz = 0.16;
+    // A slightly more compact case leaves daylight above both splayed feet.
+    const cz = 0.19;
     const clockLine = (x0: number, z0: number, x1: number, z1: number, width: number, color: string): Decal => {
       const length = Math.hypot(x1 - x0, z1 - z0);
       const dx = -(z1 - z0) / length * width / 2, dz = (x1 - x0) / length * width / 2;
@@ -244,25 +245,30 @@ export const alarmClock = builtIn({
     const ticks: Decal[] = [];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const r0 = i % 3 ? 0.072 : 0.064;
-      ticks.push(clockLine(Math.cos(a) * r0, cz + Math.sin(a) * r0, Math.cos(a) * 0.08, cz + Math.sin(a) * 0.08, i % 3 ? 0.01 : 0.018, C.ink));
+      const r0 = i % 3 ? 0.063 : 0.056;
+      ticks.push(clockLine(Math.cos(a) * r0, cz + Math.sin(a) * r0, Math.cos(a) * 0.07, cz + Math.sin(a) * 0.07, i % 3 ? 0.01 : 0.018, C.ink));
     }
     return [
       ...[-1, 1].flatMap((side) => [
-        // A real stem extends inside both the round case and the ground-level pad.
-        rbox(side * 0.065 - 0.014, -0.025, 0.018, side * 0.065 + 0.014, 0.025, 0.105, 0.01, C.ink),
-        ellipsoid([side * 0.065, 0, 0.025], [0.025, 0.035, 0.025], C.ink),
+        // Splay each leg from its case attachment to a wider ground-level pad.
+        hexa([
+          [side * 0.1 - 0.016, -0.022, 0.025], [side * 0.1 + 0.016, -0.022, 0.025],
+          [side * 0.1 + 0.016, 0.022, 0.025], [side * 0.1 - 0.016, 0.022, 0.025],
+          [side * 0.065 - 0.014, -0.022, 0.15], [side * 0.065 + 0.014, -0.022, 0.15],
+          [side * 0.065 + 0.014, 0.022, 0.15], [side * 0.065 - 0.014, 0.022, 0.15],
+        ], C.ink),
+        ellipsoid([side * 0.1, 0, 0.025], [0.03, 0.04, 0.025], C.ink),
       ]),
       ...[-1, 1].flatMap((side) => [
         box(side * 0.1 - 0.008, -0.008, 0.22, side * 0.1 + 0.008, 0.008, 0.315, C.gold),
         ellipsoid([side * 0.1, 0, 0.315], [0.05, 0.04, 0.045], C.gold),
       ]),
-      prismY(ngon(0, cz, 0.12, 22), -0.06, 0.06, body, {
+      prismY(ngon(0, cz, 0.105, 22), -0.06, 0.06, body, {
         decals: [
-          { pts: circ3([0, yf, cz], [1, 0, 0], [0, 0, 1], 0.095, 24), fill: '#fffaf0', stroke: shade(body, 0.5), width: 1.4 },
+          { pts: circ3([0, yf, cz], [1, 0, 0], [0, 0, 1], 0.083, 24), fill: '#fffaf0' },
           ...ticks,
-          clockLine(0, cz, 0, cz + 0.06, 0.022, C.ink),
-          clockLine(0, cz, 0.045, cz - 0.02, 0.022, C.ink),
+          clockLine(0, cz, 0, cz + 0.053, 0.019, C.ink),
+          clockLine(0, cz, 0.039, cz - 0.018, 0.019, C.ink),
         ],
       }),
       box(-0.008, -0.008, 0.275, 0.008, 0.008, 0.325, C.gold),
