@@ -395,6 +395,8 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
 .tile {
   position: relative;
   display: grid;
+  /* a definite cell so tall thumbnails (pillars, wardrobes) shrink instead of overflowing */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   border: 2px solid transparent;
   border-radius: 16px;
@@ -722,6 +724,12 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
   .inv-grid { grid-auto-columns: 66px; }
   .world-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 4px 10px 24px; }
   .size-chip { min-width: 84px; }
+}
+@media (max-width: 620px) {
+  .height-panel { left: 6px; gap: 2px; padding: 3px; }
+  .height-track { height: 64px; width: 32px; }
+  .height-panel .seg-item { min-width: 32px; height: 26px; font-size: 13px; }
+  .height-val { min-width: 36px; font-size: 12px; }
 }
 @media (max-width: 420px) {
   .save-dot { display: none; }

@@ -37,14 +37,15 @@ type Material = { id: string; name: string; c: string; a: number };
 
 /** Opaque, translucent and transparent materials share one model; only alpha differs. */
 export const BLOCK_MATERIALS: Material[] = [
-  { id: 'milk', name: '牛奶白', c: '#f7f1e6', a: 1 },
+  // the first material is the inventory default: a clear colour that reads on the cream UI
+  { id: 'sky', name: '天空藍', c: '#6db9de', a: 1 },
   { id: 'butter', name: '奶油黃', c: '#f5cc55', a: 1 },
   { id: 'coral', name: '珊瑚紅', c: '#ef725d', a: 1 },
   { id: 'peach', name: '蜜桃粉', c: '#ee8eae', a: 1 },
   { id: 'mint', name: '薄荷綠', c: '#61bf9a', a: 1 },
-  { id: 'sky', name: '天空藍', c: '#6db9de', a: 1 },
   { id: 'lilac', name: '丁香紫', c: '#ab91d2', a: 1 },
   { id: 'maple', name: '楓木', c: '#dba75c', a: 1 },
+  { id: 'milk', name: '牛奶白', c: '#f7f1e6', a: 1 },
   { id: 'glass-sky', name: '半透明藍', c: '#8fcdee', a: 0.58 },
   { id: 'glass-peach', name: '半透明粉', c: '#f3a3c2', a: 0.58 },
   { id: 'glass-mint', name: '半透明綠', c: '#8ad8bb', a: 0.58 },
