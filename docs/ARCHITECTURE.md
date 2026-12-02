@@ -2,10 +2,11 @@
 
 ## 原則
 
-1. **引擎與內容分離**：房間引擎只認得 `FurnitureDefinition` 的資料欄位（占地、高度、承載面、放置類型…），從不認得「沙發」「桌子」。新增家具或系列不需要修改引擎。
-2. **定義 / 個體 / 房間 / 素材分離**：同一款家具放 100 次只會有 1 份定義與 1 份貼圖。
-3. **單向資料流**：只有 `Studio` 會修改房間；Pixi 場景與 Preact 介面都是它的狀態的 view。
-4. **純函式引擎**：`src/engine/*` 不碰 DOM、Pixi 或 IndexedDB，全部可在 Node 測試。
+1. **引擎與內容分離**：房間引擎只認得 `FurnitureDefinition` 的資料欄位（占地、高度、承載面、放置模式、碰撞體積…），從不認得「沙發」「桌子」「薄板」。新增家具、積木尺寸或系列不需要修改引擎。
+2. **2D 畫面、3D 邏輯**：渲染仍是 2D 等角插畫（Pixi sprite），但每件物品在邏輯上是三維世界中的碰撞體積；碰撞、承載、遮擋都以世界座標計算，從不使用畫面重疊。
+3. **定義 / 個體 / 房間 / 素材分離**：同一款家具放 100 次只會有 1 份定義與 1 份貼圖。
+4. **單向資料流**：只有 `Studio` 會修改房間；Pixi 場景與 Preact 介面都是它的狀態的 view。
+5. **純函式引擎**：`src/engine/*` 不碰 DOM、Pixi 或 IndexedDB，全部可在 Node 測試。
 
 ## 目錄
 
@@ -14,9 +15,9 @@ src/
   engine/      純邏輯：投影、幾何、解析、放置驗證、深度排序（無 DOM）
     config.ts      全域常數（格子大小、牆高、縮放上下限…）
     iso.ts         grid <-> screen、screen -> wall 投影
-    geometry.ts    AABB、旋轉、占地、承載面工具
-    resolve.ts     把房間的 instance 解析成世界座標 box（處理父子、孤兒、循環）
-    placement.ts   放置驗證、吸附、承載面 / 地板 / 牆面目標計算
+    geometry.ts    AABB、旋轉、占地、承載面、放置模式、碰撞體積工具
+    resolve.ts     把房間的 instance 解析成世界座標 box（處理父子、孤兒、循環、空間物件高度）
+    placement.ts   放置驗證（模式規則 + 一次三維碰撞）、吸附、承載面 / 地板 / 牆面 / 高度平面 / 貼面目標
     depthSort.ts   拓樸排序的前後遮擋
   model/       資料格式與不可變操作
     types.ts       所有持久化型別 + SCHEMA_VERSION
@@ -31,7 +32,8 @@ src/
     define.ts      builtIn() 小幫手：把家具規格轉成 FurnitureDefinition 並註冊 model
     collections.ts 系列清單
     furniture/my-first-room/  初始系列 36 件
-    rooms/seed.ts  首次啟動的三個房間
+    furniture/block-studio/   積木：blockDef() 由尺寸資料產生全部積木
+    rooms/seed.ts  範例房間（首次啟動四個；之後新增的範例以 seedLevel 只送一次）
   render/      Pixi 呈現
     backdrop.ts    地板 + 牆面整張預先合成（一張貼圖）
     textures.ts    家具貼圖快取（每種 定義×顏色×方向×解析度 一張）+ 點選用 alpha mask
@@ -43,10 +45,11 @@ src/
     assets.ts      圖片 Blob 存取（封面、未來的自訂家具圖）
     catalog.ts     FurnitureCatalog：內建 + 使用者家具
   studio/      編輯控制器
-    studio.ts      狀態機：模式、工具、拖曳、擺放、塗地板、Undo、存檔
+    studio.ts      狀態機：模式、工具、拖曳、擺放、塗地板、建造高度、Undo、存檔
     input.ts       Pointer Events：滑鼠 + 觸控 + 雙指縮放 + 滾輪
     shortcuts.ts   鍵盤快捷鍵
   ui/          Preact 介面（全部自繪：沒有原生 select / checkbox / radio / alert / confirm）
+    HeightPanel.tsx  空間建造的高度面板（只在放置 / 選取空間物件時出現）
   main.tsx     啟動：開 DB、首次種子資料、建立 scene/studio/input、render App
 ```
 
@@ -83,3 +86,15 @@ src/
 - 收藏欄縮圖是快取的 SVG data URL，`<img>` 由瀏覽器延遲解碼；家具數量變多時可換成虛擬列表（見 ROADMAP）。
 - 深度排序先以螢幕矩形過濾再做比較，400 件測試 < 數十毫秒（tests/engine.test.ts）。
 - 非同步貼圖完成只觸發「每 frame 一次」的重畫（避免回呼爆量）。
+
+## 自由三維空間（BLOCK STUDIO）
+
+| 層 | 負責 |
+| --- | --- |
+| `model/types.ts` | `PlacementMode`、`LocalBox`、`SurfaceDef.kind`、角色預留欄位（全部可選，無需遷移） |
+| `engine/placement.ts` | `validatePlacement` = 模式規則 + 一次三維碰撞；`contactTarget`（貼面）、`planeTarget`（高度平面）、`snapZ` |
+| `studio/studio.ts` | `buildZ` / `zSnap` / `heightAuto` / `ghostZ`；`nudgeHeight`、`moveSelectedTo`；點選循環 |
+| `render/scene.ts` | 懸空不畫陰影、地面投影與導引線、高度平面格線、`pickAll`、`fit` 含高建築 |
+| `ui/HeightPanel.tsx` | 升高 / 降低、刻度軌道（滑鼠與觸控）、吸附間距、自動貼合 |
+
+高度預覽與放置都在世界座標完成，所以與相機縮放無關；每次放置或調整高度只產生一個 Undo 步驟。
