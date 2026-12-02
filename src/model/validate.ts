@@ -25,7 +25,7 @@ export function sanitizeInstance(v: unknown): FurnitureInstance | undefined {
     instanceId,
     furnitureId,
     rotation: rot(v.rotation),
-    position: { x: num(pos.x, 0), y: num(pos.y, 0), z: num(pos.z, 0) },
+    position: { x: num(pos.x, 0), y: num(pos.y, 0), z: Math.min(ENGINE.maxBuildHeight, Math.max(0, num(pos.z, 0))) },
   };
   if (typeof v.variant === 'string') out.variant = str(v.variant, '', 60);
   if (typeof v.parentInstanceId === 'string' && ID_RE.test(v.parentInstanceId)) {

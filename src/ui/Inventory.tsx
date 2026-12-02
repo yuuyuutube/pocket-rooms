@@ -29,6 +29,7 @@ const TABS: Array<{ id: TabId; icon: string; label: string }> = [
   { id: 'appliance', icon: I.mdiTelevisionClassic, label: '電器' },
   { id: 'small', icon: I.mdiTeddyBear, label: '小物' },
   { id: 'wall', icon: I.mdiImageFrame, label: '壁掛' },
+  { id: 'block', icon: I.mdiCubeOutline, label: '積木' },
   { id: 'floor', icon: I.mdiFloorPlan, label: '地板' },
   { id: 'wallpaper', icon: I.mdiWallpaper, label: '壁紙' },
   { id: 'series', icon: I.mdiShape, label: '主題系列' },
@@ -36,7 +37,7 @@ const TABS: Array<{ id: TabId; icon: string; label: string }> = [
 
 const CATEGORY_LABEL: Record<CategoryId, string> = {
   table: '桌椅', sofa: '沙發', bed: '床具', storage: '收納', plant: '植物', light: '燈具',
-  food: '食物與飲料', appliance: '電器', small: '小物', wall: '壁掛', rug: '地毯 地板',
+  food: '食物與飲料', appliance: '電器', small: '小物', wall: '壁掛', rug: '地毯 地板', block: '積木',
 };
 
 let lastBrush: FloorBrush = 'brush';

@@ -3,12 +3,14 @@ import { SCHEMA_VERSION } from '../model/types';
 import type { WallSide } from './iso';
 import {
   type AABB,
+  isSpatial,
   nearestRotation,
   rotateLocalPoint,
   rotateLocalRect,
   rotatedSize,
   surfaceById,
   wallSideOfRotation,
+  worldCollisionBoxes,
 } from './geometry';
 import type { LocalRect } from '../model/types';
 
@@ -28,6 +30,8 @@ export interface ResolvedInstance {
   parentId?: string;
   /** Nesting depth: 0 for floor / wall items. */
   level: number;
+  /** Free 3D item (z kept from its position). */
+  spatial?: boolean;
 }
 
 export interface ResolvedSurface {
@@ -36,6 +40,7 @@ export interface ResolvedSurface {
   rect: LocalRect;
   z: number;
   accepts: string[];
+  kind: 'items' | 'ground';
 }
 
 export const MISSING_DEF: FurnitureDefinition = {
@@ -97,14 +102,23 @@ export function resolveOne(
         : { x0: 0, y0: y, z0, x1: s.w, y1: y + s.d, z1: z0 + h };
     return { inst, def, missing, absRot, box, wall, level: 0 };
   }
+  const spatial = isSpatial(def);
+  const z0 = spatial ? inst.position.z : 0;
   return {
     inst,
     def,
     missing,
     absRot,
-    box: { x0: x, y0: y, z0: 0, x1: x + s.w, y1: y + s.d, z1: h },
+    box: { x0: x, y0: y, z0, x1: x + s.w, y1: y + s.d, z1: z0 + h },
     level: 0,
+    spatial: spatial || undefined,
   };
+}
+
+/** World space collision volumes of a resolved instance. */
+export function collisionBoxes(r: ResolvedInstance): AABB[] {
+  if (!r.def.collisionVolumes?.length) return [r.box];
+  return worldCollisionBoxes(r.def, r.absRot, r.box);
 }
 
 export type ResolvedMap = Map<string, ResolvedInstance>;
@@ -148,6 +162,7 @@ export function resolvedSurfaces(r: ResolvedInstance): ResolvedSurface[] {
       rect: { x0: r.box.x0 + rr.x0, y0: r.box.y0 + rr.y0, x1: r.box.x0 + rr.x1, y1: r.box.y0 + rr.y1 },
       z: r.box.z0 + s.z,
       accepts: s.accepts,
+      kind: s.kind ?? 'items',
     };
   });
 }

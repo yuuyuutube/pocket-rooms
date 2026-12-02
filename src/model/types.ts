@@ -21,10 +21,21 @@ export type CategoryId =
   | 'appliance'
   | 'small'
   | 'wall'
-  | 'rug';
+  | 'rug'
+  | 'block';
 
 /** floor: stands on the floor; wall: hangs on a back wall; rug: flat floor decoration. */
 export type PlacementType = 'floor' | 'wall' | 'rug';
+
+/**
+ * How a definition may be positioned (see docs/ROOM_ENGINE.md):
+ *  - ground: stands on the room floor (z = 0)
+ *  - surface: stands on another item's surface (parented, moves with it)
+ *  - wall: hangs on a back wall
+ *  - spatial: free 3D position, any z inside the build volume, never parented
+ * When `placementModes` is absent it is derived from `placementType` and `stackTags`.
+ */
+export type PlacementMode = 'ground' | 'surface' | 'wall' | 'spatial';
 
 /** solid: blocks other solids; rug: only collides with rugs; none: never collides. */
 export type CollisionType = 'solid' | 'rug' | 'none';
@@ -32,8 +43,16 @@ export type CollisionType = 'solid' | 'rug' | 'none';
 /** Axis aligned rect in a definition's local, un-rotated footprint frame (tiles, origin = footprint min corner). */
 export interface LocalRect { x0: number; y0: number; x1: number; y1: number }
 
+/** Axis aligned box in a definition's local, un-rotated frame (x, y: tiles from the footprint min corner; z: height above the base). */
+export interface LocalBox { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
+
 export interface SurfaceDef {
   id: string;
+  /**
+   * items (default): accepts small items whose stackTags match `accepts`.
+   * ground: behaves like a piece of floor, accepts any floor furniture (not rugs, not spatial items).
+   */
+  kind?: 'items' | 'ground';
   /** Usable area of the surface (local frame, rotation 0). */
   rect: LocalRect;
   /** Height of the surface above the furniture's base (height units). */
@@ -91,11 +110,30 @@ export interface FurnitureDefinition {
   variants: VariantDef[];
   /** Default elevation for wall items. */
   wallElevation?: number;
+  /** Allowed placement modes (derived when absent, see PlacementMode). */
+  placementModes?: PlacementMode[];
+  /** Collision volumes (local frame). Default: one box of footprint x height. Kept separate from the art. */
+  collisionVolumes?: LocalBox[];
+  /**
+   * Reserved for characters (not used by the editor yet). Surfaces a character may stand on,
+   * distinct from `surfaces`, which are where furniture may be placed.
+   */
+  walkableSurfaces?: WalkableSurfaceDef[];
+  /** Reserved for characters: can be stood on / jumped onto. */
+  standable?: boolean;
+  jumpable?: boolean;
   /** Reserved for LEVEL 3 / 4. */
   animation?: null;
   interactionPoints?: [];
   createdAt: number;
   updatedAt: number;
+}
+
+export interface WalkableSurfaceDef {
+  id: string;
+  rect: LocalRect;
+  /** Standing height above the item's base. */
+  z: number;
 }
 
 export interface FurnitureInstance {
@@ -110,6 +148,7 @@ export interface FurnitureInstance {
   /**
    * Floor / rug items: footprint min corner (z = 0).
    * Wall items: footprint min corner, z = bottom elevation.
+   * Spatial items: footprint min corner, z = bottom of the collision volume (any height).
    * Stacked items: ignored (derived from the parent), kept for readability.
    */
   position: { x: number; y: number; z: number };

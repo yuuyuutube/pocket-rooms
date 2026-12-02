@@ -1,4 +1,4 @@
-import type { FurnitureDefinition, LocalRect, Rotation, SurfaceDef } from '../model/types';
+import type { FurnitureDefinition, LocalBox, LocalRect, PlacementMode, Rotation, SurfaceDef } from '../model/types';
 import { EPS } from './config';
 import type { WallSide } from './iso';
 
@@ -87,4 +87,37 @@ export function isWholeFootprint(w: number, d: number): boolean {
 
 export function acceptsTags(surface: { accepts: string[] }, tags: string[]): boolean {
   return tags.some((t) => surface.accepts.includes(t));
+}
+
+/** Placement modes of a definition (explicit, or derived from the legacy placementType). */
+export function placementModes(def: FurnitureDefinition): PlacementMode[] {
+  if (def.placementModes?.length) return def.placementModes;
+  if (def.placementType === 'wall') return ['wall'];
+  if (def.placementType === 'rug') return ['ground'];
+  return def.stackTags.length ? ['ground', 'surface'] : ['ground'];
+}
+
+/** Spatial items keep their own z and are never parented. */
+export function isSpatial(def: FurnitureDefinition): boolean {
+  return placementModes(def).includes('spatial');
+}
+
+/** Local collision volumes (default: footprint x height). */
+export function localCollisionBoxes(def: FurnitureDefinition): LocalBox[] {
+  if (def.collisionVolumes?.length) return def.collisionVolumes;
+  return [{ x0: 0, y0: 0, z0: 0, x1: def.footprint.w, y1: def.footprint.d, z1: def.height }];
+}
+
+/** Collision volumes in world space for a definition at a rotation whose rotated footprint starts at `origin`. */
+export function worldCollisionBoxes(def: FurnitureDefinition, absRot: number, origin: { x0: number; y0: number; z0: number }): AABB[] {
+  const { w, d } = def.footprint;
+  return localCollisionBoxes(def).map((b) => {
+    const r = rotateLocalRect(b, w, d, absRot);
+    return { x0: origin.x0 + r.x0, y0: origin.y0 + r.y0, z0: origin.z0 + b.z0, x1: origin.x0 + r.x1, y1: origin.y0 + r.y1, z1: origin.z0 + b.z1 };
+  });
+}
+
+export function anyOverlap3(a: AABB[], b: AABB[]): boolean {
+  for (const x of a) for (const y of b) if (overlap3(x, y)) return true;
+  return false;
 }

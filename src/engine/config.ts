@@ -25,6 +25,12 @@ export const ENGINE = {
   /** Camera limits. */
   minZoom: 0.35,
   maxZoom: 3,
+  /** Highest point (height units) any spatial item may reach. */
+  maxBuildHeight: 12,
+  /** Height snap choices for spatial building, coarse to fine. */
+  zSnapOptions: [1, 0.5, 0.25, 0.125] as readonly number[],
+  /** Default height snap. */
+  zSnapDefault: 0.5,
   /** Room size limits (tiles). */
   minRoomSize: 3,
   maxRoomSize: 24,
