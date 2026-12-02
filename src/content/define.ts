@@ -6,7 +6,7 @@ import type {
 import { SCHEMA_VERSION } from '../model/types';
 
 /** Built-in definitions use a fixed timestamp so exports stay stable. */
-const BUILT_IN_TIME = Date.UTC(2026, 11, 2, 3);
+const BUILT_IN_TIME = Date.UTC(2026, 11, 2, 4);
 
 export interface BuiltInSpec {
   id: string;

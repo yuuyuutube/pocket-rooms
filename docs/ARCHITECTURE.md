@@ -27,12 +27,16 @@ src/
     iso3d.ts       3D 基本形 -> 等角 SVG（四個方向自動正確）
     color.ts       上色、固定明暗色塊
     materials.ts   地板與壁紙材質（canvas 繪製）
+    exterior.ts    外景畫布、隨房間尺寸計算邊界及收藏欄縮圖
     models.ts      model id -> 產生函式的註冊表
   content/     內容（可擴充）
     define.ts      builtIn() 小幫手：把家具規格轉成 FurnitureDefinition 並註冊 model
     collections.ts 系列清單
+    releases.ts    NEW 專區的指定上架批次（不以 updatedAt 判斷新品）
+    exteriors.ts   三款外景定義
     furniture/my-first-room/  初始系列 36 件
     furniture/block-studio/   積木：blockDef() 由尺寸資料產生全部積木
+    furniture/christmas/      暖木聖誕小屋 13 件家具（含兩種禮物盒）
     rooms/seed.ts  範例房間（首次啟動四個；之後新增的範例以 seedLevel 只送一次）
   render/      Pixi 呈現
     backdrop.ts    地板 + 牆面整張預先合成（一張貼圖）

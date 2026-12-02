@@ -227,5 +227,33 @@ export function seedRooms(): RoomData[] {
   return [sampleRoom(), emptyRoom(), referenceRoom(), skyLabRoom()].map((r, i) => ({ ...r, createdAt: now + i, updatedAt: now + i }));
 }
 
+/** Optional template. Creating it adds a separate room and preserves all existing rooms. */
+export function christmasRoom(): RoomData {
+  const room = createRoom('暖木聖誕小屋', 8, 7);
+  room.environmentSettings = { background: '#cbdfe4', exterior: 'snow-pines' };
+  room.floorData.tiles.fill('wood-dark');
+  const b = new Builder();
+  b.floor('xmas-fireplace', 2.5, 0, 0, 'cream', [
+    { id: 'xmas-snow-globe', at: [0.45, 0.4], variant: 'berry' },
+    { id: 'xmas-long-gift', at: [1.25, 0.4], variant: 'champagne' },
+  ]);
+  b.wall('xmas-wreath', 'right', 3, 2);
+  b.wall('xmas-snow-window', 'left', 0.5, 1.05, 'berry');
+  b.floor('xmas-tree', 5.75, 0.25, 0, 'classic');
+  b.floor('xmas-gift', 6.25, 2.5, 0, 'classic', [
+    { id: 'xmas-gift', at: [0.375, 0.375], variant: 'champagne' },
+  ]);
+  b.floor('xmas-long-gift', 5.1, 2.65, 1, 'snow');
+  b.floor('xmas-rug', 1, 2.1, 0, 'cream');
+  b.floor('xmas-sofa', 0, 2, 1, 'berry');
+  b.floor('xmas-cookie-table', 2, 3, 1, 'ginger', [
+    { id: 'xmas-cocoa', at: [0.45, 0.45], variant: 'berry' },
+    { id: 'xmas-tree-cake', at: [1.25, 0.45], variant: 'matcha' },
+  ]);
+  b.floor('xmas-reindeer', 1, 4.5, 0, 'caramel');
+  room.furnitureInstances = b.items;
+  return room;
+}
+
 /** Rooms added after the first release; existing players receive each one once. */
 export const LATER_SEEDS: Array<{ level: number; make: () => RoomData }> = [{ level: 2, make: skyLabRoom }];

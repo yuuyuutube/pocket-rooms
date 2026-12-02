@@ -4,4 +4,5 @@ import type { CollectionDef } from '../model/types';
 export const BUILT_IN_COLLECTIONS: CollectionDef[] = [
   { id: 'my-first-room', name: '我的第一個房間', color: '#f2788f', builtIn: true },
   { id: 'block-studio', name: '積木工作室', color: '#6db9de', builtIn: true },
+  { id: 'warm-christmas', name: '暖木聖誕小屋', color: '#387c64', builtIn: true },
 ];

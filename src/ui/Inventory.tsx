@@ -12,11 +12,15 @@ import { Icon, IconButton } from './components/controls';
 import { furnitureThumb, materialThumb } from './thumbs';
 import * as I from './icons';
 import type { FloorBrush, Studio } from '../studio/studio';
+import { EXTERIORS, type ExteriorDefinition } from '../content/exteriors';
+import { CURRENT_RELEASE } from '../content/releases';
+import { exteriorThumb } from '../art/exterior';
 
-type TabId = 'all' | 'recent' | 'fav' | Exclude<CategoryId, 'rug'> | 'floor' | 'wallpaper' | 'series';
+type TabId = 'all' | 'new' | 'exterior' | 'recent' | 'fav' | Exclude<CategoryId, 'rug'> | 'floor' | 'wallpaper' | 'series';
 
 const TABS: Array<{ id: TabId; icon: string; label: string }> = [
   { id: 'all', icon: I.mdiViewGridOutline, label: '全部' },
+  { id: 'new', icon: I.mdiNewBox, label: '新品 NEW' },
   { id: 'recent', icon: I.mdiHistory, label: '最近使用' },
   { id: 'fav', icon: I.mdiHeart, label: '最愛' },
   { id: 'table', icon: I.mdiTableChair, label: '桌椅' },
@@ -32,6 +36,7 @@ const TABS: Array<{ id: TabId; icon: string; label: string }> = [
   { id: 'block', icon: I.mdiCubeOutline, label: '積木' },
   { id: 'floor', icon: I.mdiFloorPlan, label: '地板' },
   { id: 'wallpaper', icon: I.mdiWallpaper, label: '壁紙' },
+  { id: 'exterior', icon: I.mdiForestOutline, label: '房間外景' },
   { id: 'series', icon: I.mdiShape, label: '主題系列' },
 ];
 
@@ -60,32 +65,35 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
     if (searching) setTimeout(() => searchRef.current?.focus(), 20);
   }, [searching]);
 
-  const items = useMemo((): { furniture: FurnitureDefinition[]; floors?: FloorMaterial[]; walls?: WallMaterial[] } => {
+  const items = useMemo((): { furniture: FurnitureDefinition[]; floors?: FloorMaterial[]; walls?: WallMaterial[]; exteriors?: readonly ExteriorDefinition[] } => {
     const q = query.trim().toLowerCase();
     if (searching && q) {
       return {
         furniture: defs.filter((d) => `${d.name} ${d.tags.join(' ')} ${CATEGORY_LABEL[d.category]} ${d.description ?? ''}`.toLowerCase().includes(q)),
         floors: FLOORS.filter((m) => m.name.toLowerCase().includes(q)),
         walls: WALLPAPERS.filter((m) => m.name.toLowerCase().includes(q)),
+        exteriors: EXTERIORS.filter((e) => `${e.name} ${e.tags.join(' ')}`.includes(q)),
       };
     }
     const byId = (ids: string[]) => ids.map((id) => studio.catalog.get(id)).filter((d): d is FurnitureDefinition => !!d);
     switch (tab) {
       case 'all': return { furniture: defs };
+      case 'new': return { furniture: byId(CURRENT_RELEASE.furniture), exteriors: EXTERIORS.filter((e) => CURRENT_RELEASE.exteriors.includes(e.id)) };
+      case 'exterior': return { furniture: [], exteriors: EXTERIORS };
       case 'recent': return { furniture: byId(s.recents) };
       case 'fav': return { furniture: byId(s.favorites) };
       case 'floor': return { furniture: defs.filter((d) => d.category === 'rug'), floors: FLOORS };
       case 'wallpaper': return { furniture: [], walls: WALLPAPERS };
       case 'series': {
         const id = series ?? studio.catalog.collections[0]?.id;
-        return { furniture: defs.filter((d) => d.collectionId === id) };
+        return { furniture: defs.filter((d) => d.collectionId === id), exteriors: EXTERIORS.filter((e) => e.collectionId === id) };
       }
       default: return { furniture: defs.filter((d) => d.category === tab) };
     }
   }, [tab, series, query, searching, s.recents, s.favorites, defs]);
 
   const tool = s.tool;
-  const empty = !items.furniture.length && !items.floors?.length && !items.walls?.length;
+  const empty = !items.furniture.length && !items.floors?.length && !items.walls?.length && !items.exteriors?.length && tab !== 'exterior';
   const emptyIcon = searching ? I.mdiMagnify : TABS.find((t) => t.id === tab)?.icon ?? I.mdiViewGridOutline;
 
   // mouse wheel scrolls the horizontal rows
@@ -153,6 +161,7 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
             </div>
           )}
           <div ref={gridRef} class={`inv-grid ${tab === 'series' && !searching ? 'is-short' : ''}`}>
+            {tab === 'exterior' && !searching && <button type="button" class={`tile ${!s.room.environmentSettings.exterior ? 'is-active' : ''}`} aria-label="純色背景" data-tip="純色背景" onClick={() => studio.setExterior()}><Icon path={I.mdiPaletteSwatchOutline} size={32} /></button>}
             {empty && (
               <div class="inv-empty" aria-hidden="true">
                 <Icon path={emptyIcon} size={40} />
@@ -190,6 +199,7 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
                 }
               />
             ))}
+            {items.exteriors?.map((e) => <ExteriorTile key={e.id} exterior={e} active={s.room.environmentSettings.exterior === e.id} onClick={() => studio.setExterior(e.id)} />)}
           </div>
         </div>
       )}
@@ -205,6 +215,15 @@ function MaterialTile({ m, active, onClick }: { m: FloorMaterial | WallMaterial;
   return (
     <button type="button" class={`tile mat-tile ${m.kind === 'wallpaper' ? 'is-wall' : ''} ${active ? 'is-active' : ''}`} aria-label={m.name} data-tip={m.name} onClick={onClick}>
       <img src={materialThumb(m)} alt="" draggable={false} />
+    </button>
+  );
+}
+
+function ExteriorTile({ exterior, active, onClick }: { exterior: ExteriorDefinition; active: boolean; onClick: () => void }) {
+  return (
+    <button type="button" class={`tile exterior-tile ${active ? 'is-active' : ''}`} aria-label={exterior.name} aria-pressed={active} data-tip={exterior.name} onClick={onClick}>
+      <img src={exteriorThumb(exterior.id)} alt="" draggable={false} />
+      <span class="tile-kind" aria-hidden="true"><Icon path={I.mdiForestOutline} size={15} /></span>
     </button>
   );
 }

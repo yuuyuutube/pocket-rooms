@@ -2,10 +2,15 @@
 import { MY_FIRST_ROOM } from '../content/furniture/my-first-room';
 import { renderModel } from '../art/models';
 import { scaleReferenceSvg } from './scaleReference';
+import { CHRISTMAS } from '../content/furniture/christmas';
+import { BLOCK_STUDIO } from '../content/furniture/block-studio';
+import { EXTERIORS } from '../content/exteriors';
+import { exteriorThumb } from '../art/exterior';
 
 const params = new URLSearchParams(location.search);
 const scale = Math.max(0.5, Math.min(6, Number(params.get('s')) || 1.5));
 const only = params.get('only');
+const collection = params.get('collection');
 const variantsCount = Math.max(1, Math.min(8, Number(params.get('v')) || 1));
 const root = document.getElementById('g')!;
 const style = document.createElement('style');
@@ -19,6 +24,18 @@ figure{margin:0;padding:14px;background:var(--paper,#fff);border-radius:8px;over
 `;
 document.head.appendChild(style);
 root.innerHTML = `<header><h1>家具美術檢視</h1><p>無描邊色塊 · 二頭身比例 · 四方向</p><nav><a href="./">回房間</a><span>底色</span><button data-paper="#ffffff" aria-pressed="true">白色</button><button data-paper="#d8ded8" aria-pressed="false">淺灰</button><button data-paper="#5c6463" aria-pressed="false">深灰</button><span>倍率 ${scale}×</span><a href="?s=1">1×</a><a href="?s=1.5">1.5×</a><a href="?s=2">2×</a><a href="?s=${scale}&v=8">全部配色</a></nav></header><main><section id="scale"><h2>二頭身比例基準</h2><p class="hint">同一倍率：站姿人偶高 1.5 單位（72 世界 px），頭與身體各 36 px。人偶僅供美術比較。</p><div class="refs"></div></section><h2>家具四方向</h2><p class="hint">每列依序為正面左向、正面右向、背面左向、背面右向。家具沿用實際世界尺寸。</p><div class="models"></div></main>`;
+for (const anchor of root.querySelectorAll<HTMLAnchorElement>('header nav a[href^="?s="]')) {
+  const url = new URL(anchor.href);
+  for (const key of ['only', 'collection', 'v']) {
+    const value = params.get(key);
+    if (value && !url.searchParams.has(key)) url.searchParams.set(key, value);
+  }
+  anchor.href = '?' + url.searchParams.toString();
+}
+if (only === 'exterior') {
+  root.querySelector('main > h2')?.remove();
+  root.querySelector('main > p.hint')?.remove();
+}
 for (const button of root.querySelectorAll<HTMLButtonElement>('[data-paper]')) {
   button.onclick = () => {
     document.body.style.setProperty('--paper', button.dataset.paper!);
@@ -32,8 +49,13 @@ function img(svg: string, w: number, h: number, title: string): HTMLImageElement
   image.alt = title;
   return image;
 }
-if (only) root.querySelector('#scale')!.remove();
-for (const id of only ? [] : ['mfr-dining-chair', 'mfr-long-table', 'mfr-loveseat', 'mfr-bed', 'mfr-wardrobe']) {
+if (only || collection) root.querySelector('#scale')!.remove();
+const seriesNav = document.createElement('nav');
+for (const [name, href] of [['全部家具', '?s=1.5'], ['聖誕節系列', '?collection=warm-christmas&s=1.5'], ['房間外景', '?only=exterior']]) {
+  const a = document.createElement('a'); a.textContent = name; a.href = href; seriesNav.appendChild(a);
+}
+root.querySelector('header')!.appendChild(seriesNav);
+for (const id of only || collection ? [] : ['mfr-dining-chair', 'mfr-long-table', 'mfr-loveseat', 'mfr-bed', 'mfr-wardrobe']) {
   const def = MY_FIRST_ROOM.find((d) => d.id === id)!;
   const svg = scaleReferenceSvg(id);
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
@@ -42,8 +64,9 @@ for (const id of only ? [] : ['mfr-dining-chair', 'mfr-long-table', 'mfr-lovesea
   figure.append(caption, img(svg, Number(doc.getAttribute('width')), Number(doc.getAttribute('height')), `${def.name}與二頭身人偶比例`));
   root.querySelector('.refs')!.appendChild(figure);
 }
-for (const def of MY_FIRST_ROOM) {
+for (const def of [...MY_FIRST_ROOM, ...BLOCK_STUDIO, ...CHRISTMAS]) {
   if (only && !def.id.includes(only)) continue;
+  if (collection && def.collectionId !== collection) continue;
   for (const v of def.variants.slice(0, variantsCount)) {
     const figure = document.createElement('figure');
     const caption = document.createElement('figcaption'); caption.textContent = `${def.name} · ${v.id}`;
@@ -58,4 +81,15 @@ for (const def of MY_FIRST_ROOM) {
     }
     figure.append(caption, views); root.querySelector('.models')!.appendChild(figure);
   }
+}
+if (!collection && (!only || only === 'exterior')) {
+  const section = document.createElement('section');
+  const title = document.createElement('h2'); title.textContent = '房間外景'; section.appendChild(title);
+  const previews = document.createElement('div'); previews.className = 'models';
+  for (const e of EXTERIORS) {
+    const figure = document.createElement('figure'), caption = document.createElement('figcaption'), image = new Image();
+    caption.textContent = e.name; image.src = exteriorThumb(e.id)!; image.alt = e.name; image.style.width = '360px';
+    figure.append(caption, image); previews.appendChild(figure);
+  }
+  section.appendChild(previews); root.querySelector('main')!.appendChild(section);
 }

@@ -1,7 +1,7 @@
 /** PHOTO MODE: all editing UI hidden; a compact capture bar only. */
 import { useEffect, useState } from 'preact/hooks';
 import { useStudio } from './hooks';
-import { IconButton, Segmented, Swatches } from './components/controls';
+import { IconButton, Segmented, Swatches, Toggle } from './components/controls';
 import { toast } from './components/overlays';
 import { canvasToBlob, capturePhoto, downloadBlob, safeFileName, type PhotoCrop } from '../render/photo';
 import { putAsset } from '../data/assets';
@@ -14,12 +14,14 @@ export function PhotoMode({ onCoverChanged }: { onCoverChanged: () => void }) {
   const [bg, setBg] = useState('room');
   const [crop, setCrop] = useState<PhotoCrop>('auto');
   const [scale, setScale] = useState(2);
+  const [includeExterior, setIncludeExterior] = useState(true);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState(false);
 
   useEffect(() => {
+    const exterior = studio.scene.exteriorVisible;
     studio.scene.setEditAidsVisible(false);
-    return () => studio.scene.setEditAidsVisible(true);
+    return () => { studio.scene.setEditAidsVisible(true); studio.scene.setExteriorVisible(exterior); };
   }, []);
 
   const roomBg = s.room.environmentSettings.background;
@@ -33,7 +35,7 @@ export function PhotoMode({ onCoverChanged }: { onCoverChanged: () => void }) {
     try {
       const canvas = await capturePhoto(studio.scene, forCover
         ? { scale: 1, crop: 'auto', background: roomBg, maxEdge: 1200 }
-        : { scale, crop, background });
+        : { scale, crop, background, includeExterior });
       if (!canvas) throw new Error('empty');
       if (forCover) {
         const blob = await canvasToBlob(canvas, 'image/webp', 0.86).catch(() => canvasToBlob(canvas));
@@ -67,6 +69,7 @@ export function PhotoMode({ onCoverChanged }: { onCoverChanged: () => void }) {
           colors={BG.map((c) => ({ id: c, color: c === 'room' ? roomBg : c, label: c === 'room' ? '房間背景' : c === 'transparent' ? '透明' : c }))}
         />
         <span class="bar-sep" />
+        {s.room.environmentSettings.exterior && <Toggle icon={I.mdiForestOutline} label="包含外景" on={includeExterior} onChange={(v) => { setIncludeExterior(v); studio.scene.setExteriorVisible(v); }} />}
         <Segmented<PhotoCrop>
           label="範圍"
           value={crop}

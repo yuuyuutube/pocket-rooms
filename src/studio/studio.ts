@@ -18,6 +18,7 @@ import type { FurnitureDefinition, FurnitureInstance, RoomData, Rotation } from 
 import type { FurnitureCatalog } from '../data/catalog';
 import { prefs, roomsRepo, type RoomMeta } from '../data/repo';
 import type { Highlight, RoomScene } from '../render/scene';
+import { exteriorById } from '../content/exteriors';
 
 export type Mode = 'edit' | 'view';
 export type FloorBrush = 'brush' | 'rect' | 'fill';
@@ -867,6 +868,17 @@ export class Studio {
 
   setBackground(color: string) {
     this.commit({ ...this.state.room, environmentSettings: { ...this.state.room.environmentSettings, background: color } });
+  }
+
+  setExterior(id?: string) {
+    if (id && !exteriorById(id)) return;
+    if (id === this.state.room.environmentSettings.exterior) return;
+    this.cancel();
+    const environmentSettings = { ...this.state.room.environmentSettings };
+    if (id) environmentSettings.exterior = id;
+    else delete environmentSettings.exterior;
+    this.commit({ ...this.state.room, environmentSettings });
+    this.fitView();
   }
 
   rename(name: string) {

@@ -10,6 +10,7 @@ import { parseRoomJson } from '../model/validate';
 import { downloadBlob, safeFileName } from '../render/photo';
 import { ENGINE } from '../engine/config';
 import * as I from './icons';
+import { christmasRoom } from '../content/rooms/seed';
 
 const SIZES: Array<[number, number]> = [[6, 6], [8, 8], [10, 8], [12, 12]];
 
@@ -86,6 +87,12 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
                   <span>{w}×{d}</span>
                 </button>
               ))}
+              <button type="button" class="size-chip" aria-label="建立聖誕小屋" onClick={() => void (async () => {
+                setCreating(false);
+                const room = await studio.importRoom(christmasRoom());
+                await studio.openRoom(room.id);
+                onClose();
+              })()}><Icon path={I.mdiPineTree} size={26} /><span>聖誕小屋</span></button>
             </div>
           )}
         </div>

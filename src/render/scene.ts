@@ -13,6 +13,8 @@ import type { ResolvedInstance, ResolvedMap } from '../engine/resolve';
 import type { RoomData } from '../model/types';
 import { backdropBounds, renderBackdrop } from './backdrop';
 import { TextureStore, type SpriteArt } from './textures';
+import { exteriorBounds, renderExterior } from '../art/exterior';
+import { exteriorById } from '../content/exteriors';
 
 export interface Highlight {
   kind: 'box' | 'cells' | 'wall';
@@ -56,6 +58,8 @@ export class RoomScene {
   app = new Application();
   textures = new TextureStore();
   world = new Container();
+  private exterior = new Sprite(Texture.EMPTY);
+  private exteriorKey = '';
   private backdrop = new Sprite(Texture.EMPTY);
   private grid = new Graphics();
   private floorFx = new Graphics();
@@ -98,12 +102,15 @@ export class RoomScene {
     });
     host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
-    this.world.addChild(this.backdrop, this.grid, this.floorFx, this.rugLayer, this.shadowLayer, this.itemLayer, this.overlayFx);
+    this.world.addChild(this.exterior, this.backdrop, this.grid, this.floorFx, this.rugLayer, this.shadowLayer, this.itemLayer, this.overlayFx);
     this.app.stage.addChild(this.world);
     this.ready = true;
   }
 
   get canvas() { return this.app.canvas; }
+
+  get exteriorVisible() { return this.exterior.visible; }
+  setExteriorVisible(visible: boolean) { this.exterior.visible = visible && this.exterior.texture !== Texture.EMPTY; }
 
   /** Draw order of non-rug items (used for surface hit tests). */
   get order() { return this.drawOrder; }
@@ -112,6 +119,16 @@ export class RoomScene {
     if (!this.ready) return;
     this.last = input;
     const { room } = input;
+    const ekey = JSON.stringify([room.environmentSettings.exterior, room.size, room.wallData.height, this.resolution]);
+    if (ekey !== this.exteriorKey) {
+      this.exteriorKey = ekey;
+      const art = renderExterior(room, this.resolution);
+      const old = this.exterior.texture;
+      this.exterior.texture = art ? Texture.from(art.canvas) : Texture.EMPTY;
+      this.exterior.visible = !!art;
+      if (art) { this.exterior.position.set(art.originX, art.originY); this.exterior.scale.set(1 / art.res); }
+      if (old !== Texture.EMPTY) old.destroy(true);
+    }
     const bkey = JSON.stringify([room.size, room.floorData.tiles, room.wallData]) + this.resolution;
     if (bkey !== this.backdropKey) {
       this.backdropKey = bkey;
@@ -453,7 +470,7 @@ export class RoomScene {
 
   /** Fit the whole room inside the viewport, leaving room for UI chrome. */
   fit(room: RoomData, insets = { top: 64, bottom: 24, left: 16, right: 16 }) {
-    const b = backdropBounds(room);
+    const b = exteriorById(room.environmentSettings.exterior) ? exteriorBounds(room) : backdropBounds(room);
     // tall builds (spatial stacks above the walls) stay in view
     if (this.last?.room.id === room.id) {
       for (const r of this.last.resolved.values()) {
@@ -477,9 +494,9 @@ export class RoomScene {
   }
 
   /** Room bounds in world px including furniture overflow. */
-  contentBounds(): { left: number; top: number; right: number; bottom: number } | undefined {
+  contentBounds(includeExterior = true): { left: number; top: number; right: number; bottom: number } | undefined {
     if (!this.last) return undefined;
-    const b = backdropBounds(this.last.room);
+    const b = includeExterior && exteriorById(this.last.room.environmentSettings.exterior) ? exteriorBounds(this.last.room) : backdropBounds(this.last.room);
     for (const v of this.views.values()) {
       if (!v.art) continue;
       const x0 = v.root.position.x - v.art.anchorX;

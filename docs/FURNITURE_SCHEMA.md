@@ -106,7 +106,7 @@ ImageView = { assetId?: string; mirrorOf?: Rotation; anchor: { x, y }; scale: nu
   floorData: { tiles: string[] },          // w*d 個材質 id，索引 = y*w + x
   wallData: { left: { wallpaper, visible }, right: { wallpaper, visible }, height },
   furnitureInstances: FurnitureInstance[],
-  environmentSettings: { background },     // CSS 色碼
+  environmentSettings: { background, exterior? }, // CSS 色碼、可選外景 ID
   thumbnail?: string,                      // 封面 asset id
   createdAt, updatedAt
 }

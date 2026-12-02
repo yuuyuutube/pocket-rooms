@@ -89,7 +89,10 @@ export function sanitizeRoom(v: unknown): RoomData {
       height: Math.min(6, Math.max(1.5, num(wall.height, ENGINE.wallHeight))),
     },
     furnitureInstances: insts,
-    environmentSettings: { background: /^#[0-9a-fA-F]{3,8}$/.test(bg) ? bg : '#f6e7d6' },
+    environmentSettings: {
+      background: /^#[0-9a-fA-F]{3,8}$/.test(bg) ? bg : '#f6e7d6',
+      ...(typeof env.exterior === 'string' && ID_RE.test(env.exterior) ? { exterior: env.exterior } : {}),
+    },
     thumbnail: typeof v.thumbnail === 'string' && ID_RE.test(v.thumbnail) ? v.thumbnail : undefined,
     createdAt: num(v.createdAt, Date.now()),
     updatedAt: num(v.updatedAt, Date.now()),

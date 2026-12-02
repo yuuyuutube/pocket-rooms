@@ -13,20 +13,22 @@ export interface PhotoOptions {
   crop: PhotoCrop;
   /** CSS colour, or null for a transparent PNG. */
   background: string | null;
+  /** Omit scenery for a cutout of the room; normal photos include it. */
+  includeExterior?: boolean;
   /** Max output edge in px (GPU / memory guard). */
   maxEdge?: number;
 }
 
 const PAD = 28;
 
-function frameFor(scene: RoomScene, crop: PhotoCrop): Rectangle | undefined {
+function frameFor(scene: RoomScene, crop: PhotoCrop, includeExterior = true): Rectangle | undefined {
   if (crop === 'view') {
     const r = scene.canvas.getBoundingClientRect();
     const a = scene.clientToWorld(r.left, r.top);
     const b = scene.clientToWorld(r.right, r.bottom);
     return new Rectangle(a.x, a.y, b.x - a.x, b.y - a.y);
   }
-  const b = scene.contentBounds();
+  const b = scene.contentBounds(includeExterior);
   if (!b) return undefined;
   return new Rectangle(b.left - PAD, b.top - PAD, b.right - b.left + PAD * 2, b.bottom - b.top + PAD * 2);
 }
@@ -38,23 +40,25 @@ function maxTextureSize(scene: RoomScene): number {
 }
 
 export async function capturePhoto(scene: RoomScene, opts: PhotoOptions): Promise<HTMLCanvasElement | undefined> {
-  const frame = frameFor(scene, opts.crop);
+  const frame = frameFor(scene, opts.crop, opts.includeExterior);
   if (!frame || frame.width < 2 || frame.height < 2) return undefined;
   const limit = Math.min(opts.maxEdge ?? 8192, maxTextureSize(scene));
   const scale = Math.max(0.1, Math.min(opts.scale, limit / frame.width, limit / frame.height));
 
   const prevRes = scene.resolution;
   const aids = scene.editAidsVisible;
+  const exteriorVisible = scene.exteriorVisible;
   const prevScale = scene.world.scale.x;
   const prevPos = { x: scene.world.x, y: scene.world.y };
   const spriteRes = Math.min(4, Math.max(ENGINE.spriteResolution, Math.ceil(scale)));
   try {
     scene.setEditAidsVisible(false);
+    await scene.whenLoaded(spriteRes);
     if (spriteRes !== prevRes) {
-      await scene.whenLoaded(spriteRes);
       scene.resolution = spriteRes;
       scene.rerender();
     }
+    scene.setExteriorVisible(opts.includeExterior !== false);
     // render the world at identity so `frame` is in world px
     scene.world.scale.set(1);
     scene.world.position.set(0, 0);
@@ -79,6 +83,7 @@ export async function capturePhoto(scene: RoomScene, opts: PhotoOptions): Promis
       scene.rerender();
     }
     scene.setEditAidsVisible(aids);
+    scene.setExteriorVisible(exteriorVisible);
   }
 }
 

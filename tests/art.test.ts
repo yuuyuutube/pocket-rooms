@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { MY_FIRST_ROOM } from '../src/content/furniture/my-first-room';
 import { renderModel } from '../src/art/models';
+import { CHRISTMAS } from '../src/content/furniture/christmas';
 
 // Product art requirements across the entire shipped catalog, not per-model snapshots.
 describe('built-in furniture art', () => {
   it('renders every colour and supported direction as finite, unoutlined flat art', () => {
-    for (const def of MY_FIRST_ROOM) {
+    for (const def of [...MY_FIRST_ROOM, ...CHRISTMAS]) {
       if (def.art.kind !== 'procedural') continue;
       for (const variant of def.variants) for (const rotation of def.availableRotations) {
         const label = `${def.id}/${variant.id}/${rotation}`;
@@ -25,5 +26,5 @@ describe('built-in furniture art', () => {
         }
       }
     }
-  });
+  }, 15000);
 });

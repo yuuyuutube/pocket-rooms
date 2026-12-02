@@ -172,7 +172,7 @@ export interface RoomData {
   floorData: { tiles: string[] };
   wallData: { left: WallSideData; right: WallSideData; height: number };
   furnitureInstances: FurnitureInstance[];
-  environmentSettings: { background: string };
+  environmentSettings: { background: string; exterior?: string };
   /** Asset id of the cover image (stored in IndexedDB). */
   thumbnail?: string;
   createdAt: number;

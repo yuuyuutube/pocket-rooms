@@ -506,13 +506,15 @@ function drawJoinedPolys(out: SvgOut, prims: PolyPrim[]) {
       surfaces.push({ points: decal.pts, fill: decal.tone ? tone(decal.fill, n) : decal.fill, opacity: decal.opacity });
     }
   }
-  // Paint adjacent fragments of the same colour as one compound path. Expanding
-  // every cut fragment with a stroke would leak internal faces over the joint.
+  // Merge adjacent fragments and bridge fractional-pixel rasterisation seams.
+  // Keep this much narrower than ordinary poly seams: a broad stroke can leak
+  // hidden fragments over the actual furniture joint after BSP splitting.
   let paint = '', opacity: number | undefined, paths: string[] = [];
   const flush = () => {
     if (!paths.length) return;
     const op = opacity === undefined ? '' : ` opacity="${f(opacity)}"`;
-    out.parts.push(`<path d="${paths.join('')}" fill="${paint}"${op}/>`);
+    const seam = opacity === undefined ? ` stroke="${paint}" stroke-width="0.2" stroke-linejoin="round"` : '';
+    out.parts.push(`<path d="${paths.join('')}" fill="${paint}"${seam}${op}/>`);
     paths = [];
   };
   for (const surface of orderSurfaces(surfaces)) {
