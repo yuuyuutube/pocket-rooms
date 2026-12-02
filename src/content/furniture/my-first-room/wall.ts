@@ -7,6 +7,7 @@ import { C, SERIES_ID } from './palette';
 
 export const windowFrame = builtIn({
   id: 'mfr-window',
+  joinedSurfaces: true,
   name: '窗戶',
   category: 'wall',
   collectionId: SERIES_ID,
@@ -28,10 +29,11 @@ export const windowFrame = builtIn({
     const sky: P3[] = [[-0.41, gy, 0.18], [0.41, gy, 0.18], [0.41, gy, 1.12], [-0.41, gy, 1.12]];
     const cloud = (cx: number, cz: number, s: number): Decal => ({ pts: circ3([cx, gy + 0.002, cz], [1, 0, 0], [0, 0, 1], 0.09 * s, 14, 0.04 * s), fill: '#ffffff' });
     const curtain = (x0: number, x1: number): Prim =>
-      prismY([[x0, 0.32], [x1, 0.32], [x1 + (x1 > 0 ? 0.04 : -0.04) * 0, 1.22], [x0, 1.22]] as Array<[number, number]>, -0.02, 0.06, cu, {
+      prismY([[x0, 0.32], [x1, 0.32], [x1, 1.2], [x0, 1.2]], -0.02, 0.06, cu, {
+        // Fold bands are filled surfaces so the entire assembly can be surface sorted.
         decals: [0.25, 0.5, 0.75].map((t) => ({
-          pts: [[x0 + (x1 - x0) * t, 0.061, 0.36], [x0 + (x1 - x0) * t, 0.061, 1.18]] as P3[],
-          stroke: rgba(shade(cu, 0.35), 0.45), width: 1, open: true, normal: [0, 1, 0] as P3,
+          pts: [[x0 + (x1 - x0) * t, 0.061, 0.36], [x0 + (x1 - x0) * t + 0.012, 0.061, 0.36], [x0 + (x1 - x0) * t + 0.012, 0.061, 1.17], [x0 + (x1 - x0) * t, 0.061, 1.17]] as P3[],
+          fill: shade(cu, 0.13), normal: [0, 1, 0] as P3,
         })),
       });
     return [
@@ -51,7 +53,10 @@ export const windowFrame = builtIn({
       rbox(-0.52, yb, 0.0, 0.52, 0.07, 0.1, 0.02, lighten(fr, 0.0), { top: lighten(fr, 0.2) }),
       curtain(-0.5, -0.34),
       curtain(0.34, 0.5),
-      box(-0.53, -0.03, 1.2, 0.53, 0.02, 1.25, C.woodDark),
+      // Brackets bridge the frame and the rod; cloth overlaps the rod's underside.
+      box(-0.48, -0.01, 1.14, -0.43, 0.065, 1.21, C.woodDark),
+      box(0.43, -0.01, 1.14, 0.48, 0.065, 1.21, C.woodDark),
+      rbox(-0.54, 0.035, 1.18, 0.54, 0.09, 1.25, 0.025, C.woodDark),
     ];
   },
 });

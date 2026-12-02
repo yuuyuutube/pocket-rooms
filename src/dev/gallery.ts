@@ -1,4 +1,4 @@
-/** Development-only art review; all sprites use identical world-pixel scaling. */
+/** Permanent furniture art review; all sprites use identical world-pixel scaling. */
 import { MY_FIRST_ROOM } from '../content/furniture/my-first-room';
 import { renderModel } from '../art/models';
 import { scaleReferenceSvg } from './scaleReference';

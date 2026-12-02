@@ -15,7 +15,7 @@ npm test           # vitest：引擎規則、資料安全
 npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，路徑為相對路徑）
 ```
 
-開發用美術檢視頁：`http://localhost:5188/gallery.html`（二頭身比例人偶、家具四方向、白 / 灰底切換；`?only=mfr-bed` 篩選、`?s=2` 放大、`?v=8` 查看全部配色）。
+常態家具美術檢視頁：`http://localhost:5188/gallery.html`（二頭身比例人偶、家具四方向、白 / 灰底切換；`?only=mfr-bed` 篩選、`?s=2` 放大、最高 `?s=6`，`?v=8` 查看全部配色）。這是正式保留的檢視入口，不是一次性測試頁；`npm run build` 也會輸出 `dist/gallery.html`，部署後可在網站同一路徑開啟。頁面直接讀取目前的內建家具定義。
 
 ## 美術方向
 

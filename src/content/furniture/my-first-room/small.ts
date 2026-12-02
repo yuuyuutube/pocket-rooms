@@ -248,8 +248,11 @@ export const alarmClock = builtIn({
       ticks.push(clockLine(Math.cos(a) * r0, cz + Math.sin(a) * r0, Math.cos(a) * 0.08, cz + Math.sin(a) * 0.08, i % 3 ? 0.01 : 0.018, C.ink));
     }
     return [
-      ellipsoid([-0.065, 0, 0.025], [0.025, 0.035, 0.025], C.ink),
-      ellipsoid([0.065, 0, 0.025], [0.025, 0.035, 0.025], C.ink),
+      ...[-1, 1].flatMap((side) => [
+        // A real stem extends inside both the round case and the ground-level pad.
+        rbox(side * 0.065 - 0.014, -0.025, 0.018, side * 0.065 + 0.014, 0.025, 0.105, 0.01, C.ink),
+        ellipsoid([side * 0.065, 0, 0.025], [0.025, 0.035, 0.025], C.ink),
+      ]),
       ...[-1, 1].flatMap((side) => [
         box(side * 0.1 - 0.008, -0.008, 0.22, side * 0.1 + 0.008, 0.008, 0.315, C.gold),
         ellipsoid([side * 0.1, 0, 0.315], [0.05, 0.04, 0.045], C.gold),
