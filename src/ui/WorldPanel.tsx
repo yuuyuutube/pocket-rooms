@@ -4,7 +4,8 @@ import { useDismiss, useStudio } from './hooks';
 import { Icon, IconButton } from './components/controls';
 import { dialogs, toast } from './components/overlays';
 import { assetUrl } from '../data/assets';
-import { kvGet } from '../data/db';
+import { kvGet, worldName } from '../data/db';
+import { BackupButton } from './WorldBackup';
 import { roomsRepo, type RoomMeta } from '../data/repo';
 import { parseRoomJson } from '../model/validate';
 import { downloadBlob, safeFileName } from '../render/photo';
@@ -77,7 +78,9 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
     <div class="world" role="dialog" aria-modal="true" aria-label="我的房間們">
       <div class="world-head">
         <IconButton icon={I.mdiArrowLeft} label="返回" onClick={onClose} />
+        {worldName() && <span class="world-badge" data-tip="測試世界"><Icon path={I.mdiTestTube} size={18} />{worldName()}</span>}
         <div class="grow" />
+        <BackupButton />
         <IconButton icon={I.mdiFileImportOutline} label="匯入房間 (JSON)" onClick={() => fileRef.current?.click()} />
         <div class="pop-anchor" ref={createRef}>
           <IconButton icon={I.mdiHomePlusOutline} label="新房間" tone="accent" active={creating} onClick={() => setCreating(!creating)} />

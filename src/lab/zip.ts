@@ -93,7 +93,7 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
 export const ZIP_LIMITS = { entries: 2000, totalBytes: 200 * 1024 * 1024 };
 
 /** Reads every file entry (directories skipped). Throws on unsupported or broken archives. */
-export async function unzip(buf: Uint8Array): Promise<ZipEntry[]> {
+export async function unzip(buf: Uint8Array, limits = ZIP_LIMITS): Promise<ZipEntry[]> {
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
@@ -102,7 +102,7 @@ export async function unzip(buf: Uint8Array): Promise<ZipEntry[]> {
   if (eocd < 0) throw new Error('不是有效的 ZIP 檔');
   const count = v.getUint16(eocd + 10, true);
   let p = v.getUint32(eocd + 16, true);
-  if (count > ZIP_LIMITS.entries) throw new Error(`ZIP 內檔案太多（${count}）`);
+  if (count > limits.entries) throw new Error(`ZIP 內檔案太多（${count}）`);
   const dec = new TextDecoder();
   const out: ZipEntry[] = [];
   let total = 0;
@@ -120,7 +120,7 @@ export async function unzip(buf: Uint8Array): Promise<ZipEntry[]> {
     if (flags & 1) throw new Error(`不支援加密的 ZIP：${path}`);
     if (csize === 0xffffffff || usize === 0xffffffff) throw new Error('不支援 ZIP64');
     total += usize;
-    if (total > ZIP_LIMITS.totalBytes) throw new Error('ZIP 解壓後太大');
+    if (total > limits.totalBytes) throw new Error('ZIP 解壓後太大');
     if (v.getUint32(lho, true) !== 0x04034b50) throw new Error(`ZIP 檔頭損毀：${path}`);
     const start = lho + 30 + v.getUint16(lho + 26, true) + v.getUint16(lho + 28, true);
     const raw = buf.subarray(start, start + csize);

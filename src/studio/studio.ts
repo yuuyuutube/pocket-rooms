@@ -160,8 +160,16 @@ export class Studio {
     this.saveTimer = window.setTimeout(() => void this.saveNow(), 700);
   }
 
+  /** Set while a world restore replaces the database: nothing in memory may be written back. */
+  frozen = false;
+  freeze(on = true) {
+    window.clearTimeout(this.saveTimer);
+    this.frozen = on;
+  }
+
   async saveNow() {
     window.clearTimeout(this.saveTimer);
+    if (this.frozen) return;
     // test rooms are never written anywhere
     if (this.state.sandbox) { if (this.state.save !== 'saved') this.set({ save: 'saved' }); return; }
     const room = this.state.room;

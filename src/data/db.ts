@@ -9,6 +9,8 @@
  *  materials   published custom floors / wallpapers (v2)
  *
  * Upgrades only ever add stores; existing records are never rewritten by an upgrade.
+ * Every store except `kv` and `assets` uses `id` as its key path; WORLD BACKUP relies on that
+ * (see docs/DATA_MIGRATION.md before adding a store).
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { CollectionDef, CustomMaterial, FurnitureDefinition, RoomData } from '../model/types';
@@ -40,8 +42,21 @@ interface PocketDB extends DBSchema {
   materials: { key: string; value: CustomMaterial };
 }
 
-export const DB_NAME = 'pocket-rooms';
-const DB_VERSION = 2;
+/**
+ * `?world=<name>` opens a separate world (its own database): restore tests, experiments.
+ * The default world is the plain `pocket-rooms` database.
+ */
+export function worldName(): string {
+  if (typeof location === 'undefined') return '';
+  const w = new URLSearchParams(location.search).get('world');
+  return w && /^[a-z0-9-]{1,32}$/.test(w) ? w : '';
+}
+export const DB_NAME = worldName() ? `pocket-rooms--${worldName()}` : 'pocket-rooms';
+export const DB_VERSION = 2;
+/** Stores whose records are `{ id, ... }` objects, in restore order. */
+export const RECORD_STORES = ['rooms', 'furniture', 'collections', 'materials', 'drafts'] as const;
+export type RecordStore = (typeof RECORD_STORES)[number];
+export const ALL_STORES = [...RECORD_STORES, 'kv', 'assets'] as const;
 
 let dbp: Promise<IDBPDatabase<PocketDB>> | undefined;
 

@@ -46,8 +46,9 @@ src/
     scene.ts       RoomScene：圖層、排序、陰影、高亮、點選、相機
     photo.ts       拍照：高解析度重畫、隱藏編輯輔助、輸出 PNG
   data/        IndexedDB
-    db.ts          schema（rooms / furniture / collections / assets / kv）
+    db.ts          schema（rooms / furniture / collections / materials / drafts / assets / kv）；`?world=` 測試資料庫
     repo.ts        roomsRepo、furnitureRepo、prefs
+    backup.ts      WORLD BACKUP：讀取整個世界、打包 ZIP、驗證預覽、單一 transaction 取代還原（docs/WORLD_BACKUP.md）
     assets.ts      圖片 Blob 存取（封面、未來的自訂家具圖）
     catalog.ts     FurnitureCatalog：內建 + 使用者家具
   studio/      編輯控制器
@@ -58,6 +59,7 @@ src/
   ui/          Preact 介面（全部自繪：沒有原生 select / checkbox / radio / alert / confirm）
     Tour.tsx     導覽：遮罩挖洞聚焦真實控制項 + 旁邊的說明泡泡；步驟在 TOUR_STEPS（CSS 選擇器 + 一句說明）
     HeightPanel.tsx  空間建造的高度面板（只在放置 / 選取空間物件時出現）
+    WorldBackup.tsx  房間列表的「世界備份」：匯出、還原預覽與確認
   lab/         FURNITURE LAB（延遲載入）
     LabApp.tsx     工坊版面：收藏庫、預覽、屬性面板、草稿 / 發布 / 封存
     draft.ts labStore.ts  新家具範本、草稿與發布、驗證
