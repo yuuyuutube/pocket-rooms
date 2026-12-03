@@ -4,6 +4,7 @@ import { MY_FIRST_ROOM } from '../content/furniture/my-first-room';
 import { BLOCK_STUDIO } from '../content/furniture/block-studio';
 import { CHRISTMAS } from '../content/furniture/christmas';
 import { SNOWVIEW_INN } from '../content/furniture/snowview-inn';
+import { SHEEP_NEW_YEAR } from '../content/furniture/sheep-new-year';
 import { BUILT_IN_COLLECTIONS } from '../content/collections';
 import { furnitureRepo } from './repo';
 
@@ -14,7 +15,7 @@ export class FurnitureCatalog implements Catalog {
   collections: CollectionDef[] = [...BUILT_IN_COLLECTIONS];
 
   constructor() {
-    for (const d of [...MY_FIRST_ROOM, ...BLOCK_STUDIO, ...CHRISTMAS, ...SNOWVIEW_INN]) this.add(d);
+    for (const d of [...MY_FIRST_ROOM, ...BLOCK_STUDIO, ...CHRISTMAS, ...SNOWVIEW_INN, ...SHEEP_NEW_YEAR]) this.add(d);
   }
 
   private add(d: FurnitureDefinition) {

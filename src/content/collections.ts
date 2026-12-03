@@ -6,4 +6,5 @@ export const BUILT_IN_COLLECTIONS: CollectionDef[] = [
   { id: 'block-studio', name: '積木工作室', color: '#6db9de', builtIn: true },
   { id: 'warm-christmas', name: '暖木聖誕小屋', color: '#387c64', builtIn: true },
   { id: 'snowview-inn', name: '雪見溫泉旅館', color: '#b95466', builtIn: true },
+  { id: 'sheep-new-year', name: '綿羊迎春・福氣小町', color: '#cb594d', builtIn: true },
 ];
