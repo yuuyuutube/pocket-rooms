@@ -92,4 +92,7 @@ export const prefs = {
   /** Highest sample-room batch already delivered (1 = first release). */
   seedLevel: () => kvGet<number>('seedLevel', 1),
   setSeedLevel: (n: number) => kvSet('seedLevel', n),
+  /** First-visit guided tour already shown (or skipped). */
+  tourSeen: () => kvGet<boolean>('tourSeen', false),
+  setTourSeen: () => kvSet('tourSeen', true),
 };

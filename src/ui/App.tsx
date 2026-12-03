@@ -12,6 +12,8 @@ import { PhotoMode } from './PhotoMode';
 import { IconButton } from './components/controls';
 import { DialogHost, ToastHost, TooltipHost } from './components/overlays';
 import { captureAutoThumb } from './autoThumb';
+import { Tour, TOUR_STEPS, type TourStep } from './Tour';
+import { prefs } from '../data/repo';
 import * as I from './icons';
 
 export const INV_OPEN_H = 206;
@@ -41,6 +43,31 @@ function Shell() {
   };
   (studio as Studio & { openLab?: () => void }).openLab = () => void openLab();
   const Lab = lab;
+  const [tour, setTour] = useState<TourStep[] | null>(null);
+
+  /** Puts the room in a state where every control the tour points at is visible. */
+  const startTour = async () => {
+    studio.cancel();
+    studio.select(null);
+    if (studio.state.photo) studio.setPhoto(false);
+    if (studio.state.mode !== 'edit') studio.setMode('edit');
+    setWorld(false);
+    setInvOpen(true);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    setTour(TOUR_STEPS.filter((st) => !st.target || st.target.some((sel) => document.querySelector(sel))));
+  };
+  const endTour = () => {
+    setTour(null);
+    void prefs.setTourSeen();
+  };
+  // first visit: show the tour once the room is on screen
+  useEffect(() => {
+    let t = 0;
+    void prefs.tourSeen().then((seen) => {
+      if (!seen) t = window.setTimeout(() => { if (!document.querySelector('.world, .lab')) void startTour(); }, 700);
+    });
+    return () => clearTimeout(t);
+  }, []);
 
   const editing = s.mode === 'edit' && !s.photo;
   const invH = editing ? (invOpen ? INV_OPEN_H : INV_CLOSED_H) : 0;
@@ -69,11 +96,13 @@ function Shell() {
         <IconButton icon={I.mdiMagnifyPlusOutline} label="放大" size="sm" onClick={() => zoomBy(studio, 1.25)} />
         <IconButton icon={I.mdiMagnifyMinusOutline} label="縮小" size="sm" onClick={() => zoomBy(studio, 0.8)} />
         <IconButton icon={I.mdiFitToScreenOutline} label="置中顯示整個房間" size="sm" onClick={fit} />
+        {!s.sandbox && <IconButton icon={I.mdiHelpCircleOutline} label="說明" size="sm" onClick={() => void startTour()} />}
       </div>
       {editing && <Inventory open={invOpen} onToggle={setInvOpen} />}
       {s.photo && <PhotoMode onCoverChanged={() => setCoverTick((n) => n + 1)} />}
       {world && <WorldPanel coverTick={coverTick} onClose={() => setWorld(false)} />}
       {Lab && <Lab studio={studio} onClose={() => { setLab(null); studio.refresh(); }} />}
+      {tour && <Tour steps={tour} onClose={endTour} />}
     </div>
   );
 }

@@ -56,6 +56,7 @@ src/
     shortcuts.ts   鍵盤快捷鍵
     functions.ts   功能性家具的觸發介面（STAGE 5.2 預留；欣賞模式點一下 → FunctionHost，編輯模式 = 選取）
   ui/          Preact 介面（全部自繪：沒有原生 select / checkbox / radio / alert / confirm）
+    Tour.tsx     導覽：遮罩挖洞聚焦真實控制項 + 旁邊的說明泡泡；步驟在 TOUR_STEPS（CSS 選擇器 + 一句說明）
     HeightPanel.tsx  空間建造的高度面板（只在放置 / 選取空間物件時出現）
   lab/         FURNITURE LAB（延遲載入）
     LabApp.tsx     工坊版面：收藏庫、預覽、屬性面板、草稿 / 發布 / 封存

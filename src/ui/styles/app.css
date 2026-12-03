@@ -735,6 +735,73 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
 }
 .tooltip.is-below { transform: translate(-50%, 0); }
 
+/* ---------------------------------------------------------- guided tour */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: fade 0.2s ease-out;
+}
+.tour-spot {
+  position: fixed;
+  border-radius: 16px;
+  box-shadow: 0 0 0 200vmax rgba(70, 45, 60, 0.5);
+  pointer-events: none;
+  transition: left 0.28s ease, top 0.28s ease, width 0.28s ease, height 0.28s ease, border-radius 0.28s ease;
+}
+.tour-spot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 3px solid var(--accent);
+  animation: tour-ring 1.4s ease-in-out infinite alternate;
+}
+.tour-spot.is-none { border-radius: 50%; }
+.tour-spot.is-none::after { display: none; }
+@keyframes tour-ring { from { opacity: 0.35; } to { opacity: 1; } }
+.tour-bubble {
+  position: fixed;
+  width: min(320px, calc(100vw - 24px));
+  padding: 16px 16px 12px;
+  background: var(--ui);
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  transition: left 0.28s ease, top 0.28s ease;
+}
+.tour-arrow {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  background: var(--ui);
+  transform: rotate(45deg);
+  border-radius: 3px;
+}
+.tour-arrow.is-top { top: -6px; }
+.tour-arrow.is-bottom { bottom: -6px; }
+.tour-close { position: absolute; top: 6px; right: 6px; }
+.tour-text { margin: 0 30px 12px 2px; font-size: 15px; font-weight: 700; line-height: 1.6; }
+.tour-foot { display: flex; align-items: center; gap: 6px; }
+.tour-dots { flex: 1; display: flex; gap: 0; min-width: 0; }
+.tour-dot {
+  width: 14px;
+  height: 24px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.tour-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--line, #e8d9cf); transition: width 0.2s, background 0.2s; }
+.tour-dot.is-on::before { width: 12px; border-radius: 4px; background: var(--accent); }
+
 /* ---------------------------------------------------------- small screens */
 @media (max-width: 620px) {
   .ibtn-md { width: 38px; height: 38px; }

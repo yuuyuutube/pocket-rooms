@@ -12,7 +12,7 @@ export {
   mdiRenameOutline, mdiArrowLeft, mdiTestTube, mdiRestore, mdiMagnifyPlusOutline, mdiMagnifyMinusOutline, mdiImageFilterCenterFocus,
   mdiArrowUpDown, mdiShape, mdiHomePlusOutline, mdiFileImportOutline, mdiFileExportOutline, mdiImageOutline, mdiCheckerboard, mdiCrop,
   mdiCubeOutline, mdiMagnet, mdiArrowUpBold, mdiArrowDownBold, mdiLayersOutline,
-  mdiNewBox, mdiForestOutline, mdiPineTree, mdiHammerWrench,
+  mdiNewBox, mdiForestOutline, mdiPineTree, mdiHammerWrench, mdiHelpCircleOutline, mdiArrowRight,
 } from '@mdi/js';
 
 /** Custom glyphs in a 24x24 box (drawn to match the isometric room). */
