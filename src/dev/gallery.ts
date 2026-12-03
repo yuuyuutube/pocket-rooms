@@ -34,9 +34,14 @@ for (const anchor of root.querySelectorAll<HTMLAnchorElement>('header nav a[href
   }
   anchor.href = '?' + url.searchParams.toString();
 }
-if (only === 'exterior') {
+if (only === 'exterior' || only === 'rooms') {
   root.querySelector('main > h2')?.remove();
   root.querySelector('main > p.hint')?.remove();
+}
+if (only === 'rooms') {
+  root.querySelector('header h1')!.textContent = '範例房美術檢視';
+  root.querySelector('header p')!.textContent = '空中樓閣 · 高牆庭院 · 可下載與自由改造';
+  root.querySelector('header nav')!.innerHTML = '<a href="./">回房間</a>';
 }
 for (const button of root.querySelectorAll<HTMLButtonElement>('[data-paper]')) {
   button.onclick = () => {
@@ -53,10 +58,11 @@ function img(svg: string, w: number, h: number, title: string): HTMLImageElement
 }
 if (only || collection) root.querySelector('#scale')!.remove();
 const seriesNav = document.createElement('nav');
-for (const [name, href] of [['全部家具', '?s=1.5'], ['綿羊迎春・福氣小町', '?collection=sheep-new-year&s=1.5'], ['雪見溫泉旅館', '?collection=snowview-inn&s=1.5'], ['聖誕節系列', '?collection=warm-christmas&s=1.5'], ['房間外景', '?only=exterior']]) {
+for (const [name, href] of [['全部家具', '?s=1.5'], ['綿羊迎春・福氣小町', '?collection=sheep-new-year&s=1.5'], ['雪見溫泉旅館', '?collection=snowview-inn&s=1.5'], ['聖誕節系列', '?collection=warm-christmas&s=1.5'], ['房間外景', '?only=exterior'], ['空中樓閣範例房', '?only=rooms']]) {
   const a = document.createElement('a'); a.textContent = name; a.href = href; seriesNav.appendChild(a);
 }
 root.querySelector('header')!.appendChild(seriesNav);
+if (only === 'rooms') void import('./skyRooms').then(({showSkyRooms})=>showSkyRooms(root.querySelector('main')!));
 for (const id of only || collection ? [] : ['mfr-dining-chair', 'mfr-long-table', 'mfr-loveseat', 'mfr-bed', 'mfr-wardrobe']) {
   const def = MY_FIRST_ROOM.find((d) => d.id === id)!;
   const svg = scaleReferenceSvg(id);

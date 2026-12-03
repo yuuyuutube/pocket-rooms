@@ -14,6 +14,7 @@ import * as I from './icons';
 import { christmasRoom } from '../content/rooms/seed';
 import { snowviewRoom } from '../content/rooms/snowview';
 import { sheepNewYearRoom } from '../content/rooms/sheepNewYear';
+import { SKY_RETREATS } from '../content/rooms/skyRetreats';
 
 const SIZES: Array<[number, number]> = [[6, 6], [8, 8], [10, 8], [12, 12]];
 
@@ -110,6 +111,12 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
                 await studio.openRoom(room.id);
                 onClose();
               })()}><SizeGlyph w={10} d={8} /><span>綿羊迎春小町</span></button>
+              {SKY_RETREATS.map(({name,make})=>(<button type="button" class="size-chip" aria-label={`建立${name}`} onClick={()=>void (async()=>{
+                setCreating(false);
+                const room=await studio.importRoom(make());
+                await studio.openRoom(room.id);
+                onClose();
+              })()}><SizeGlyph w={10} d={10}/><span>{name}</span></button>))}
             </div>
           )}
         </div>
