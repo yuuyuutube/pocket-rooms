@@ -199,8 +199,12 @@ UsageLimit = { scope: 'furniture' | 'room' | 'world' | 'functionType'; max: numb
   repeat,               // 一張圖覆蓋幾格（0.25–8）
   mode: 'flat' | 'iso', // 原始素材的畫法，供重新編輯
   fit?: 'repeat' | 'stretch',  // 壁紙：垂直重複，或拉伸成整面牆高
-  source?, collectionId?, tags?, archived?, createdAt, updatedAt
+  source?,              // 原始上傳（ImageRecipe.original），assetId 由它重新產生
+  mirror?: true,        // 原圖鏡射成 2×2，保證無縫重複
+  collectionId?, tags?, archived?, createdAt, updatedAt
 }
 ```
+
+`assetId` 永遠是**平面**圖：引擎把每格地板畫成正方形再一次投影（`render/backdrop.ts`），牆面也是一格一段的平面條帶再投影，左右牆共用同一套公式。`mode: 'iso'` 的原圖是菱形地磚，工坊用投影的反函數（`lab/materialOps.ts` 的 `unprojectIso`）轉成平面正方形後存成 `assetId`。
 
 房間的 `floorData.tiles` 與 `wallData.*.wallpaper` 直接存材質 id；自訂材質遺失時退回第一個內建材質顯示，房間資料不變。

@@ -2,16 +2,15 @@
  * Lab extension points filled by later STAGE 3 parts (test room, edit safety, import / export,
  * custom materials). Kept in one place so LabApp stays a layout component.
  */
-import { h } from 'preact';
 import type { Studio } from '../studio/studio';
 import type { CustomMaterial, FurnitureDefinition } from '../model/types';
 import type { FurnitureCatalog } from '../data/catalog';
 import { ensureUserSeries, type Work } from './labStore';
 import { buildScene, SCENES, type SceneId } from './testRoom';
 import { getAsset } from '../data/assets';
-import { Icon } from '../ui/components/controls';
 import { dialogs, toast } from '../ui/components/overlays';
-import { mdiImageOutline } from '@mdi/js';
+import { forgetMaterialThumb } from '../ui/thumbs';
+import { MaterialPreview, MaterialThumb } from './LabMaterial';
 
 export const LabHooks = {
   /** Returns false to cancel, true to publish as is, or a replacement definition. */
@@ -23,6 +22,7 @@ export const LabHooks = {
     const blob = await getAsset(m.assetId);
     if (!blob) throw new Error('material image missing');
     await catalog.publishMaterial(m, blob);
+    forgetMaterialThumb(m);
   },
   /** Work to reopen when the lab comes back from the test room. */
   resume: null as null | { draftId: string; publishedId?: string },
@@ -57,10 +57,6 @@ export const LabHooks = {
   ImportButton(_p: { studio: Studio; onDone: (w?: Work) => void }) {
     return null;
   },
-  MaterialPreview(_p: { mat: CustomMaterial; onPick: () => void }) {
-    return h('div', { class: 'lab-welcome' }, h(Icon, { path: mdiImageOutline, size: 56 }));
-  },
-  MaterialThumb(_p: { mat: CustomMaterial }) {
-    return h(Icon, { path: mdiImageOutline, size: 22 });
-  },
+  MaterialPreview,
+  MaterialThumb,
 };

@@ -234,3 +234,7 @@ textarea.lab-text { height: auto; padding: 8px 12px; resize: vertical; line-heig
   .lab-mini { width: 92px; height: 80px; }
   .lab-compare-strip { bottom: calc(64px + var(--safe-b)); }
 }
+
+/* ---- STAGE 3.3: materials */
+.lab-mat-thumb { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.lab-mat-orig { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; border: 2px solid var(--line); background: repeating-conic-gradient(#f3ece4 0 25%, #fff 0 50%) 0 0 / 12px 12px; }

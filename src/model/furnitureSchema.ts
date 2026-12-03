@@ -456,6 +456,7 @@ export function checkCustomMaterial(raw: unknown, opts: DefinitionOptions = {}):
       assetId: raw.assetId as string, repeat, mode,
       ...(kind === 'wallpaper' ? { fit: raw.fit === 'stretch' ? 'stretch' as const : 'repeat' as const } : {}),
       ...(recipe(c, raw.source, 'source') ? { source: recipe(new Ctx(), raw.source, 'source') } : {}),
+      ...(raw.mirror === true ? { mirror: true } : {}),
       ...(typeof raw.collectionId === 'string' && ID_PATTERN.test(raw.collectionId) ? { collectionId: raw.collectionId } : {}),
       tags: strList(c, raw.tags, 'tags'),
       ...(raw.archived === true ? { archived: true } : {}),

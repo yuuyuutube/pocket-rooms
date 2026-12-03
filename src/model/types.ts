@@ -309,6 +309,8 @@ export interface CustomMaterial extends MaterialDef {
   /** Wallpaper only: repeat vertically, or stretch one image over the full wall height. */
   fit?: 'repeat' | 'stretch';
   source?: ImageRecipe;
+  /** The stored image was mirrored to 2x2 so it repeats without a visible join. */
+  mirror?: boolean;
   collectionId?: string;
   tags?: string[];
   archived?: boolean;

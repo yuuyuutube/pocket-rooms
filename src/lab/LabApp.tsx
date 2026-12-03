@@ -25,6 +25,7 @@ import { formatIssue, type Issue } from '../model/furnitureSchema';
 import { floorList, wallList } from '../art/materials';
 import { newId } from '../model/room';
 import { LabHooks } from './hooks';
+import { materialFromUpload } from './LabMaterial';
 import { draftsRepo } from '../data/repo';
 import { moveRect, updateSurface } from './spatial';
 import { RotationCompare } from './RotationCompare';
@@ -149,7 +150,8 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
         updateDef((x) => setView(x, r, v, variant));
         setTab('image');
       } else {
-        update((m) => ({ ...(m as CustomMaterial), assetId: info.assetId, source: recipe }));
+        const next = await materialFromUpload(w.data as CustomMaterial, info);
+        update(() => next);
       }
       toast(`已匯入 ${info.w}×${info.h}px`);
     } catch (e) {
@@ -238,13 +240,14 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
   };
 
   const archive = async (on: boolean) => {
-    if (!work?.publishedId || work.kind !== 'furniture') return;
+    if (!work?.publishedId) return;
     if (on) {
       const ok = await dialogs.confirm({ message: '封存後收藏欄不再顯示這件家具；已經布置的房間不受影響，隨時可以取消封存', ok: '封存' });
       if (!ok) return;
     }
-    await catalog.setArchived(work.publishedId, on);
-    const d = catalog.get(work.publishedId)!;
+    if (work.kind === 'furniture') await catalog.setArchived(work.publishedId, on);
+    else await catalog.setMaterialArchived(work.publishedId, on);
+    const d = work.kind === 'furniture' ? catalog.get(work.publishedId)! : catalog.material(work.publishedId)!;
     setWork(workFromPublished(d));
     void refresh();
   };
@@ -316,8 +319,8 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
             <IconButton icon={I.mdiContentCopy} label="複製為新家具" onClick={duplicate} />
             {work.kind === 'furniture' && <IconButton icon={I.mdiTestTube} label="在測試室試用" onClick={() => def && void LabHooks.testRoom(studio, def, work, close)} />}
             {work.isDraft && <IconButton icon={I.mdiDeleteOutline} label={work.publishedId ? '捨棄修改' : '刪除草稿'} tone="danger" onClick={removeDraft} />}
-            {work.publishedId && !work.isDraft && work.kind === 'furniture' && (
-              (work.data as FurnitureDefinition).archived
+            {work.publishedId && !work.isDraft && (
+              (work.data as { archived?: boolean }).archived
                 ? <IconButton icon={I.mdiArchiveArrowUpOutline} label="取消封存" onClick={() => archive(false)} />
                 : <IconButton icon={I.mdiArchiveOutline} label="封存（從收藏欄隱藏）" onClick={() => archive(true)} />
             )}
@@ -390,7 +393,7 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
             busy={busy}
           />
         ) : mat ? (
-          <LabHooks.MaterialPreview mat={mat} onPick={() => pickFile(importInto)} />
+          <LabHooks.MaterialPreview studio={studio} mat={mat} onPick={() => pickFile(importInto)} />
         ) : (
           <div class="lab-welcome">
             <Icon path={I.mdiHammerWrench} size={56} />

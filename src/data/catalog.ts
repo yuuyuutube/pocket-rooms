@@ -99,6 +99,18 @@ export class FurnitureCatalog implements Catalog {
     this.emit();
   }
 
+  /** Hides a custom floor / wallpaper from the inventory; rooms using it keep it. */
+  async setMaterialArchived(id: string, archived: boolean) {
+    const m = this.material(id);
+    if (!m) return;
+    const next: CustomMaterial = { ...m, updatedAt: Date.now() };
+    if (archived) next.archived = true;
+    else delete next.archived;
+    const blob = await getAsset(next.assetId);
+    if (!blob) throw new Error('material image missing');
+    await this.publishMaterial(next, blob);
+  }
+
   material(id: string) {
     return this.materials.find((m) => m.id === id);
   }

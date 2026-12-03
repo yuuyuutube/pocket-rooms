@@ -5,6 +5,7 @@ import * as I from '@mdi/js';
 import { Group, Row } from './fields';
 import type { PanelProps, PanelTab } from './LabPanels';
 import { CharacterGroup, CollisionPanel, PlacementPanel, SurfacesPanel, VariantsPanel } from './LabSpatial';
+import { MaterialPanel } from './LabMaterial';
 
 export const EXTRA_TABS: Array<{ id: PanelTab; icon: string; label: string; when?: (d: FurnitureDefinition) => boolean }> = [
   { id: 'placement', icon: I.mdiCursorMove, label: '擺放規則' },
@@ -15,7 +16,7 @@ export const EXTRA_TABS: Array<{ id: PanelTab; icon: string; label: string; when
 ];
 
 export function ExtraPanels(p: PanelProps) {
-  if (p.work.kind !== 'furniture') return <div class="lab-panel-body"><p class="lab-hint">地板與壁紙工坊尚未完成。</p></div>;
+  if (p.work.kind !== 'furniture') return <MaterialPanel {...p} />;
   const def = p.work.data as FurnitureDefinition;
   switch (p.tab) {
     case 'placement': return <PlacementPanel {...p} def={def} />;
