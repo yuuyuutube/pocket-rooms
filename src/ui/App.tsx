@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { ComponentType } from 'preact';
 import { StudioCtx, useStudio } from './hooks';
 import type { Studio } from '../studio/studio';
 import { TopBar } from './TopBar';
@@ -32,6 +33,14 @@ function Shell() {
   const [invOpen, setInvOpen] = useState(() => window.innerHeight > 520);
   const [world, setWorld] = useState(false);
   const [coverTick, setCoverTick] = useState(0);
+  const [lab, setLab] = useState<ComponentType<{ studio: Studio; onClose: () => void }> | null>(null);
+  const openLab = async () => {
+    studio.cancel();
+    const m = await import('../lab/LabApp');
+    setLab(() => m.LabApp);
+  };
+  (studio as Studio & { openLab?: () => void }).openLab = () => void openLab();
+  const Lab = lab;
 
   const editing = s.mode === 'edit' && !s.photo;
   const invH = editing ? (invOpen ? INV_OPEN_H : INV_CLOSED_H) : 0;
@@ -52,7 +61,7 @@ function Shell() {
 
   return (
     <div class={`shell ${s.photo ? 'is-photo' : ''} ${s.dragging ? 'is-dragging' : ''}`} style={{ '--inv-h': `${invH}px` }}>
-      {!s.photo && <TopBar onWorld={openWorld} />}
+      {!s.photo && <TopBar onWorld={openWorld} onLab={() => void openLab()} />}
       {editing && <SelectionBar />}
       {editing && <ToolBar />}
       {editing && <HeightPanel />}
@@ -64,6 +73,7 @@ function Shell() {
       {editing && <Inventory open={invOpen} onToggle={setInvOpen} />}
       {s.photo && <PhotoMode onCoverChanged={() => setCoverTick((n) => n + 1)} />}
       {world && <WorldPanel coverTick={coverTick} onClose={() => setWorld(false)} />}
+      {Lab && <Lab studio={studio} onClose={() => { setLab(null); studio.refresh(); }} />}
     </div>
   );
 }

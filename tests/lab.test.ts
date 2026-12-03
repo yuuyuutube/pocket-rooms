@@ -146,3 +146,88 @@ describe('rooms keep reserved function state', () => {
     expect(sanitizeRoom(JSON.parse(JSON.stringify(room))).functionState).toEqual({ bgm: { source: 'x' } });
   });
 });
+
+import { applyRecipe, blank, crop, fromOriginal, imageHeader, keyColor, opaqueBounds, remapAnchor, toOriginal, trimRecipe } from '../src/lab/imageOps';
+import { defaultAlignment, newFurniture, partShape, setView } from '../src/lab/draft';
+
+function square(w: number, h: number, rect: { x: number; y: number; w: number; h: number }, rgb = [200, 100, 120]) {
+  const img = blank(w, h);
+  for (let y = rect.y; y < rect.y + rect.h; y++) for (let x = rect.x; x < rect.x + rect.w; x++) {
+    const i = (y * w + x) * 4;
+    img.data.set([rgb[0], rgb[1], rgb[2], 255], i);
+  }
+  return img;
+}
+
+describe('lab image processing', () => {
+  it('trims transparent edges and keeps the anchor on the same pixel of the furniture', () => {
+    const orig = square(100, 80, { x: 30, y: 20, w: 40, h: 50 });
+    const r0 = { original: 'o', w: 100, h: 80 };
+    const r1 = trimRecipe(orig, r0, 2);
+    expect(r1.crop).toEqual({ x: 30, y: 20, w: 40, h: 50 });
+    const img = applyRecipe(orig, r1);
+    expect([img.w, img.h]).toEqual([44, 54]);
+    // anchor at the bottom centre of the content: (50, 70) in the original
+    const a = remapAnchor({ x: 50, y: 70 }, r0, r1);
+    expect(a).toEqual({ x: 22, y: 52 });
+    expect(toOriginal(a, r1)).toEqual({ x: 50, y: 70 });
+  });
+
+  it('mirrors the anchor when flipping', () => {
+    const r = { original: 'o', w: 100, h: 80 };
+    expect(fromOriginal({ x: 30, y: 10 }, { ...r, flipX: true })).toEqual({ x: 70, y: 10 });
+    expect(remapAnchor({ x: 30, y: 10 }, r, { ...r, flipX: true })).toEqual({ x: 70, y: 10 });
+  });
+
+  it('removes a flat background colour', () => {
+    const img = square(10, 10, { x: 2, y: 2, w: 6, h: 6 }, [10, 20, 30]);
+    for (let i = 0; i < img.data.length; i += 4) if (img.data[i + 3] === 0) img.data.set([255, 255, 255, 255], i);
+    const out = keyColor(img, '#ffffff', 10);
+    expect(opaqueBounds(out)).toEqual({ x: 2, y: 2, w: 6, h: 6 });
+  });
+
+  it('crops outside the image as transparent', () => {
+    const out = crop(square(4, 4, { x: 0, y: 0, w: 4, h: 4 }), { x: -2, y: -2, w: 4, h: 4 });
+    expect(opaqueBounds(out)).toEqual({ x: 2, y: 2, w: 2, h: 2 });
+  });
+
+  it('reads PNG / WebP / JPEG sizes from headers', () => {
+    const png = new Uint8Array(32);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    png.set([0, 0, 1, 0, 0, 0, 0, 200], 16);
+    expect(imageHeader(png)).toEqual({ type: 'image/png', w: 256, h: 200 });
+    const webp = new Uint8Array(40);
+    webp.set([...'RIFF'].map((c) => c.charCodeAt(0)), 0);
+    webp.set([...'WEBPVP8X'].map((c) => c.charCodeAt(0)), 8);
+    webp.set([99, 0, 0, 49, 0, 0], 24);
+    expect(imageHeader(webp)).toEqual({ type: 'image/webp', w: 100, h: 50 });
+    expect(imageHeader(new Uint8Array([60, 115, 118, 103]))).toBeUndefined();
+  });
+});
+
+describe('lab drafts', () => {
+  it('default alignment fits the content to the footprint width and front corner', () => {
+    const def = newFurniture('ground');
+    // a 1x1x1 box drawn at 2x: 192 px wide, 192 px tall, at (60, 60)
+    const al = defaultAlignment({ x: 60, y: 60, w: 192, h: 192 }, def, 0);
+    expect(al.scale).toBe(0.5);
+    expect(al.anchor).toEqual({ x: 156, y: 204 });
+  });
+
+  it('keeps availableRotations equal to the drawn rotations', () => {
+    let def = newFurniture('ground');
+    def = setView(def, 0, { assetId: 'a', anchor: { x: 1, y: 1 }, scale: 1 });
+    def = setView(def, 1, { mirrorOf: 0, anchor: { x: 1, y: 1 }, scale: 1 });
+    expect(def.availableRotations).toEqual([0, 1]);
+    def = setView(def, 0, undefined);
+    // removing the source also removes its mirrors (no fake rotations)
+    expect(def.art.kind === 'image' && Object.keys(def.art.views)).toEqual([]);
+  });
+
+  it('building parts derive collision and surfaces from one size', () => {
+    const p = partShape(newFurniture('plate'), 3, 2, 0.125);
+    expect(p.collisionVolumes).toEqual([{ x0: 0, y0: 0, x1: 3, y1: 2, z0: 0, z1: 0.125 }]);
+    expect(p.surfaces[0]).toMatchObject({ kind: 'ground', z: 0.125, rect: { x1: 3, y1: 2 } });
+    expect(checkFurnitureDefinition(p).value).toBeDefined();
+  });
+});

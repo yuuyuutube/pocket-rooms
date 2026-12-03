@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import './ui/styles/app.css';
+import './ui/styles/lab.css';
 import { FurnitureCatalog } from './data/catalog';
 import { prefs, roomsRepo } from './data/repo';
 import { seedRooms, emptyRoom, LATER_SEEDS } from './content/rooms/seed';
@@ -53,7 +54,7 @@ async function main() {
   catalog.onChange(() => studio?.refresh());
 
   const input = new InputController(scene.canvas, studio);
-  installShortcuts(studio, input, () => dialogs.isOpen() || !!document.querySelector('.world'));
+  installShortcuts(studio, input, () => dialogs.isOpen() || !!document.querySelector('.world, .lab'));
 
   if (import.meta.env.DEV) (window as unknown as { __studio: Studio }).__studio = studio;
   render(<App studio={studio} />, uiEl);

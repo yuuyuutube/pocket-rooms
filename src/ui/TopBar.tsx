@@ -5,7 +5,7 @@ import { dialogs } from './components/overlays';
 import * as I from './icons';
 import { RoomPanel } from './RoomPanel';
 
-export function TopBar({ onWorld }: { onWorld: () => void }) {
+export function TopBar({ onWorld, onLab }: { onWorld: () => void; onLab: () => void }) {
   const [s, studio] = useStudio();
   const [panel, setPanel] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -55,6 +55,7 @@ export function TopBar({ onWorld }: { onWorld: () => void }) {
           ]}
         />
         <IconButton icon={I.mdiCamera} label="拍照" onClick={() => studio.setPhoto(true)} />
+        <IconButton icon={I.mdiHammerWrench} label="家具工坊 FURNITURE LAB" onClick={onLab} />
         <div ref={btnRef} class="pop-anchor">
           <IconButton icon={I.mdiTune} label="房間設定" active={panel} onClick={() => setPanel(!panel)} />
           {panel && (
