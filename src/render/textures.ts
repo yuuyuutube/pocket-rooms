@@ -6,6 +6,9 @@
 import { Texture } from 'pixi.js';
 import { renderModel } from '../art/models';
 import type { FurnitureDefinition, Rotation } from '../model/types';
+import { proceduralArt, resolveImageView } from '../art/furnitureArt';
+
+export { variantParams } from '../art/furnitureArt';
 import { assetUrl } from '../data/assets';
 import { frameParams } from '../art/motion';
 
@@ -23,11 +26,6 @@ export interface SpriteArt {
   maskH: number;
   maskScale: number;
   flipX: boolean;
-}
-
-export function variantParams(def: FurnitureDefinition, variant?: string): Record<string, string> {
-  const v = def.variants.find((x) => x.id === variant) ?? def.variants[0];
-  return v?.params ?? {};
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -84,20 +82,17 @@ export class TextureStore {
     let w: number, h: number, ax: number, ay: number;
     let flipX = false;
     let scale = 1;
-    if (def.art.kind === 'procedural') {
-      const art = renderModel(def.art.model, frameParams(variantParams(def, variant), def.animation, frame), rot);
+    const proc = proceduralArt(def, variant);
+    if (proc) {
+      const art = renderModel(proc.model, frameParams(proc.params, def.animation, frame), rot);
       src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art.svg);
       w = art.width; h = art.height; ax = art.anchorX; ay = art.anchorY;
     } else {
-      let view = def.art.views[rot];
-      if (view?.mirrorOf !== undefined) {
-        const base = def.art.views[view.mirrorOf];
-        if (!base) return undefined;
-        flipX = true;
-        view = { ...base, anchor: view.anchor ?? base.anchor, scale: view.scale ?? base.scale };
-      }
-      if (!view?.assetId) return undefined;
-      const url = await assetUrl(view.assetId);
+      const found = resolveImageView(def, variant, rot);
+      if (!found) return undefined;
+      const view = found.view;
+      flipX = found.flipX;
+      const url = await assetUrl(view.assetId!);
       if (!url) return undefined;
       const img = await loadImage(url);
       scale = view.scale;
@@ -151,11 +146,12 @@ export class TextureStore {
 /** Inventory thumbnails: plain SVG data URLs (crisp at any size, lazily created). */
 const thumbCache = new Map<string, string>();
 export function thumbnailUrl(def: FurnitureDefinition, variant?: string, rot: Rotation = 0): string | undefined {
-  if (def.art.kind !== 'procedural') return undefined;
+  const proc = proceduralArt(def, variant);
+  if (!proc) return undefined;
   const k = `${def.id}@${def.updatedAt}|${variant ?? ''}|${rot}`;
   let url = thumbCache.get(k);
   if (!url) {
-    const art = renderModel(def.art.model, variantParams(def, variant), rot);
+    const art = renderModel(proc.model, proc.params, rot);
     url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art.svg);
     thumbCache.set(k, url);
   }

@@ -16,6 +16,7 @@ import { TextureStore, type SpriteArt } from './textures';
 import { exteriorBounds, exteriorSky, renderExterior } from '../art/exterior';
 import { exteriorById } from '../content/exteriors';
 import { motionFrame } from '../art/motion';
+import { materialsVersion } from '../art/materials';
 
 export interface Highlight {
   kind: 'box' | 'cells' | 'wall';
@@ -184,7 +185,7 @@ export class RoomScene {
       if (art) { this.exterior.position.set(art.originX, art.originY); this.exterior.scale.set(1 / art.res); }
       if (old !== Texture.EMPTY) old.destroy(true);
     }
-    const bkey = JSON.stringify([room.size, room.floorData.tiles, room.wallData]) + this.resolution;
+    const bkey = JSON.stringify([room.size, room.floorData.tiles, room.wallData, materialsVersion()]) + this.resolution;
     if (bkey !== this.backdropKey) {
       this.backdropKey = bkey;
       const bb = backdropBounds(room);
@@ -315,7 +316,7 @@ export class RoomScene {
   private syncShadow(v: ItemView, r: ResolvedInstance, ghost: boolean) {
     // floating spatial items cast no contact shadow (a blob far below would read as a different object)
     const floating = !!r.spatial && r.box.z0 > 0.01;
-    const wants = r.def.placementType === 'floor' && r.def.collisionType !== 'none' && !r.missing && !floating;
+    const wants = r.def.placementType === 'floor' && r.def.collisionType !== 'none' && r.def.shadow !== false && !r.missing && !floating;
     if (!wants) {
       if (v.shadow) { v.shadow.destroy(); v.shadow = undefined; }
       return;

@@ -1,5 +1,5 @@
-import type { FurnitureDefinition, RoomData } from '../model/types';
-import { db, kvGet, kvSet } from './db';
+import type { CollectionDef, CustomMaterial, FurnitureDefinition, RoomData } from '../model/types';
+import { db, kvGet, kvSet, type DraftRecord } from './db';
 import { migrateRoom } from '../model/validate';
 
 export interface RoomMeta {
@@ -43,6 +43,40 @@ export const furnitureRepo = {
   },
   async delete(id: string) {
     await (await db()).delete('furniture', id);
+  },
+};
+
+export const collectionsRepo = {
+  async list(): Promise<CollectionDef[]> {
+    return (await db()).getAll('collections');
+  },
+  async put(c: CollectionDef) {
+    await (await db()).put('collections', c);
+  },
+};
+
+export const materialsRepo = {
+  async list(): Promise<CustomMaterial[]> {
+    return (await db()).getAll('materials');
+  },
+  async put(m: CustomMaterial) {
+    await (await db()).put('materials', m);
+  },
+};
+
+/** FURNITURE LAB drafts. Rooms never read these. */
+export const draftsRepo = {
+  async list(): Promise<DraftRecord[]> {
+    return (await (await db()).getAll('drafts')).sort((a, b) => b.savedAt - a.savedAt);
+  },
+  async get(id: string) {
+    return (await db()).get('drafts', id);
+  },
+  async put(d: DraftRecord) {
+    await (await db()).put('drafts', d);
+  },
+  async delete(id: string) {
+    await (await db()).delete('drafts', id);
   },
 };
 

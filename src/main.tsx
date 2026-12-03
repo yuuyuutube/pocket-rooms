@@ -49,6 +49,8 @@ async function main() {
   await scene.init(stageEl, () => studio?.renderScene());
   studio = new Studio(catalog, scene, { confirm: dialogs.confirm, toast }, room);
   studio.emit();
+  // lab publishes are usable at once: no reload, no rebuild
+  catalog.onChange(() => studio?.refresh());
 
   const input = new InputController(scene.canvas, studio);
   installShortcuts(studio, input, () => dialogs.isOpen() || !!document.querySelector('.world'));

@@ -8,6 +8,13 @@
 
 export const SCHEMA_VERSION = 1;
 
+/**
+ * Furniture definition schema version. Version 2 (STAGE 3, FURNITURE LAB) only adds optional
+ * fields, so every version-1 definition is a valid version-2 definition as is.
+ * Readers accept any version <= FURNITURE_SCHEMA_VERSION and reject newer ones explicitly.
+ */
+export const FURNITURE_SCHEMA_VERSION = 2;
+
 export type Rotation = 0 | 1 | 2 | 3;
 
 export type CategoryId =
@@ -61,9 +68,13 @@ export interface SurfaceDef {
   accepts: string[];
 }
 
-/** Procedural (built-in SVG) art or user supplied images. */
+/**
+ * Procedural (built-in SVG) art, user supplied images, or a building part whose art is
+ * generated from the definition's own footprint and height (visual = collision = surface).
+ */
 export type ArtSource =
   | { kind: 'procedural'; model: string }
+  | { kind: 'part' }
   | {
       kind: 'image';
       /** Per rotation views. A view may mirror another one when the definition allows it. */
@@ -78,14 +89,79 @@ export interface ImageView {
   anchor: { x: number; y: number };
   /** Image px -> world px. */
   scale: number;
+  /** How the stored image was made from the untouched upload (lets the lab re-edit losslessly). */
+  source?: ImageRecipe;
+}
+
+/**
+ * Non-destructive image processing recipe. The original upload is kept as its own asset;
+ * `assetId` of the view is the processed result. Order: key colour -> flip -> crop -> pad.
+ */
+export interface ImageRecipe {
+  original: string;
+  /** Original size in px. */
+  w: number;
+  h: number;
+  /** Removes pixels close to one colour (simple backgrounds). */
+  key?: { color: string; tolerance: number };
+  flipX?: boolean;
+  /** Crop rect in original px (after flip). */
+  crop?: { x: number; y: number; w: number; h: number };
+  /** Transparent padding added around the crop (px). */
+  pad?: number;
 }
 
 export interface VariantDef {
   id: string;
+  /** Display name (falls back to the id). */
+  name?: string;
   /** Representative colour for the swatch button. */
   swatch: string;
   /** Free-form parameters consumed by the art source (colours for procedural models). */
   params: Record<string, string>;
+  /**
+   * Image furniture: this variant's own drawings per rotation (fallback: the definition's views).
+   * Footprint, collision and surfaces are always shared by every variant.
+   */
+  views?: Partial<Record<Rotation, ImageView>>;
+}
+
+/** What a piece of furniture can do. Abilities combine freely; absent = decorative only. */
+export type FurnitureAbility = 'decorative' | 'animated' | 'interactive' | 'functional';
+
+/**
+ * Reserved (STAGE 5.2): binds a definition to a function of the trusted built-in registry.
+ * Pure data: imported definitions can only name registry functions and pass plain values,
+ * never code. Nothing in STAGE 3 executes these.
+ */
+export interface FurnitureFunctionBinding {
+  /** Registry id, e.g. "room.bgm". */
+  functionId: string;
+  params?: Record<string, string | number | boolean>;
+  /** View-mode trigger. Edit mode always selects instead of triggering. */
+  trigger?: 'tap' | 'place' | 'always';
+  /** Where the function state lives. */
+  scope?: 'instance' | 'room' | 'world';
+  /** What happens to the effect when the furniture is removed. */
+  onRemove?: 'stop' | 'keep';
+}
+
+/**
+ * Usage limit. Absent limits = unlimited.
+ *  - furniture: per instance of this definition
+ *  - room / world: copies of this definition in one room / in all rooms
+ *  - functionType: items sharing `functionId` in one room (e.g. one BGM source active)
+ */
+export interface UsageLimit {
+  scope: 'furniture' | 'room' | 'world' | 'functionType';
+  max: number;
+  functionId?: string;
+}
+
+/** "Only one may be placed" (placement) is different from "only one may be on" (activation). */
+export interface FurnitureLimits {
+  placement?: UsageLimit[];
+  activation?: UsageLimit[];
 }
 
 /** Shared sprite frames. Motion changes paint only, never placement or collision. */
@@ -127,6 +203,20 @@ export interface FurnitureDefinition {
   jumpable?: boolean;
   animation?: FurnitureAnimation | null;
   interactionPoints?: [];
+  /** Contact shadow under floor furniture (default true). */
+  shadow?: boolean;
+  /** Hidden from the inventory; rooms that use it keep working. */
+  archived?: boolean;
+  /** Free credits for user made furniture. */
+  creator?: string;
+  source?: string;
+  /** Reserved: environment / material tags (future weather, sound, search). */
+  environmentTags?: string[];
+  materialTags?: string[];
+  /** Reserved (STAGE 5.2): functional furniture. Never executed in STAGE 3. */
+  abilities?: FurnitureAbility[];
+  functions?: FurnitureFunctionBinding[];
+  limits?: FurnitureLimits;
   createdAt: number;
   updatedAt: number;
 }
@@ -175,6 +265,8 @@ export interface RoomData {
   wallData: { left: WallSideData; right: WallSideData; height: number };
   furnitureInstances: FurnitureInstance[];
   environmentSettings: { background: string; exterior?: string };
+  /** Reserved (STAGE 5.2): room level function state, e.g. the active BGM source. */
+  functionState?: Record<string, unknown>;
   /** Asset id of the cover image (stored in IndexedDB). */
   thumbnail?: string;
   createdAt: number;
@@ -195,4 +287,27 @@ export interface MaterialDef {
   kind: 'floor' | 'wallpaper';
   name: string;
   swatch: string;
+}
+
+/**
+ * User made floor / wallpaper (FURNITURE LAB). The image is always stored flat
+ * (iso tiles are unprojected on import) and repeats every `repeat` tiles.
+ * Wallpaper: `repeat` tiles wide; the image keeps its aspect ratio vertically.
+ */
+export interface CustomMaterial extends MaterialDef {
+  custom: true;
+  schemaVersion: number;
+  assetId: string;
+  /** Tiles covered by one image width. */
+  repeat: number;
+  /** How the source was drawn (kept for re-editing). */
+  mode: 'flat' | 'iso';
+  /** Wallpaper only: repeat vertically, or stretch one image over the full wall height. */
+  fit?: 'repeat' | 'stretch';
+  source?: ImageRecipe;
+  collectionId?: string;
+  tags?: string[];
+  archived?: boolean;
+  createdAt: number;
+  updatedAt: number;
 }

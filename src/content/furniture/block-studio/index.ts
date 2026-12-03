@@ -10,6 +10,8 @@ import { box, topRect, frontRect, sideRect, type Decal, type Prim } from '../../
 import { lighten } from '../../../art/color';
 import type { FurnitureDefinition, Rotation, VariantDef } from '../../../model/types';
 import { builtIn } from '../../define';
+import { registerModel } from '../../../art/models';
+import { PART_MODEL } from '../../../art/furnitureArt';
 
 export const BLOCK_SERIES_ID = 'block-studio';
 
@@ -108,3 +110,6 @@ export function blockDef(size: BlockSize): FurnitureDefinition {
 }
 
 export const BLOCK_STUDIO: FurnitureDefinition[] = BLOCK_SIZES.map(blockDef);
+
+/** Custom building parts (FURNITURE LAB): the same factory, sized by the definition at render time. */
+registerModel(PART_MODEL, (p) => blockModel(Number(p.w) || 1, Number(p.d) || 1, Number(p.h) || 1)(p));

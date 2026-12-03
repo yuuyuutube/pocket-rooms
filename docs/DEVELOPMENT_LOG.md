@@ -1,5 +1,15 @@
 # 開發紀錄
 
+## 2026-12-03｜STAGE 3.0 架構盤點與素材規範
+
+- 盤點結果寫在 `docs/FURNITURE_LAB.md` §1。圖片家具、鏡像、`furniture` / `assets` / `collections` store 在 STAGE 0 已預留但未使用。
+- 家具定義版本 2（只新增可選欄位）：圖片處理紀錄、變體圖片、建築零件（`art.kind = 'part'`，用 BLOCK STUDIO 的同一個工廠函式依占地與高度出圖）、`shadow`、`archived`、製作者 / 來源、環境 / 材質標籤、功能性家具預留（`abilities`、`functions`、`limits`、`RoomData.functionState`）。
+- IndexedDB 升到 version 2，新增 `drafts`、`materials`；圖片以內容雜湊去重。
+- 共用驗證器 `model/furnitureSchema.ts`：錯誤帶欄位路徑、不覆蓋明確值、不發明承載面、不假裝旋轉方向存在、拒絕非內建程序化模型、功能參數只接受純值。
+- 收藏庫：發布即時生效（catalog 變更通知 → studio 重畫）、封存、測試室暫存定義；自訂地板 / 壁紙註冊機制與背景快取版本號；圖片家具收藏欄縮圖（非同步產生、編輯後釋放舊的 Object URL）。
+- 參考資源 `docs/reference/`（`npm run reference`）：格子、標準方塊、薄板、尺度表、四方向、透明繪製模板（附錨點 JSON）。
+- ROADMAP 加入 STAGE 5.2 功能性家具引擎。
+
 ## 2026-12-02｜外景雲與山重畫
 
 - 雲：原本每朵只是一大一小兩個橢圓。改為三種雲形（寬扁平底 + 3–4 顆圓團），先畫偏天空色的底影、再畫往上挪的白色本體，成為平底、兩階明暗的蓬鬆雲；三朵不同大小、各自漂移。仍然只由橢圓組成，所以場景的動態雲層不用改。

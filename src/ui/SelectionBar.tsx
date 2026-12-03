@@ -55,7 +55,7 @@ export function SelectionBar() {
               type="button"
               role="radio"
               aria-checked={v.id === cur}
-              aria-label={v.id}
+              aria-label={v.name ?? v.id}
               class={`swatch sm ${v.id === cur ? 'is-on' : ''}`}
               style={swatchStyle(v.swatch)}
               onClick={() => v.id !== cur && studio.setVariant(v.id)}

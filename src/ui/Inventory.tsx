@@ -6,10 +6,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { CategoryId, FurnitureDefinition } from '../model/types';
-import { FLOORS, WALLPAPERS, type FloorMaterial, type WallMaterial } from '../art/materials';
+import { floorList, wallList, type FloorMaterial, type WallMaterial } from '../art/materials';
 import { useStudio } from './hooks';
 import { Icon, IconButton } from './components/controls';
-import { furnitureThumb, materialThumb } from './thumbs';
+import { materialThumb, useFurnitureThumb } from './thumbs';
 import * as I from './icons';
 import type { FloorBrush, Studio } from '../studio/studio';
 import { EXTERIORS, type ExteriorDefinition } from '../content/exteriors';
@@ -70,8 +70,8 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
     if (searching && q) {
       return {
         furniture: defs.filter((d) => `${d.name} ${d.tags.join(' ')} ${CATEGORY_LABEL[d.category]} ${d.description ?? ''}`.toLowerCase().includes(q)),
-        floors: FLOORS.filter((m) => m.name.toLowerCase().includes(q)),
-        walls: WALLPAPERS.filter((m) => m.name.toLowerCase().includes(q)),
+        floors: floorList().filter((m) => m.name.toLowerCase().includes(q)),
+        walls: wallList().filter((m) => m.name.toLowerCase().includes(q)),
         exteriors: EXTERIORS.filter((e) => `${e.name} ${e.tags.join(' ')}`.includes(q)),
       };
     }
@@ -82,8 +82,8 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
       case 'exterior': return { furniture: [], exteriors: EXTERIORS };
       case 'recent': return { furniture: byId(s.recents) };
       case 'fav': return { furniture: byId(s.favorites) };
-      case 'floor': return { furniture: defs.filter((d) => d.category === 'rug'), floors: FLOORS };
-      case 'wallpaper': return { furniture: [], walls: WALLPAPERS };
+      case 'floor': return { furniture: defs.filter((d) => d.category === 'rug'), floors: floorList() };
+      case 'wallpaper': return { furniture: [], walls: wallList() };
       case 'series': {
         const id = series ?? studio.catalog.collections[0]?.id;
         return { furniture: defs.filter((d) => d.collectionId === id), exteriors: EXTERIORS.filter((e) => e.collectionId === id) };
@@ -240,7 +240,7 @@ function capture(el: Element, id: number) {
 
 function FurnitureTile({ def, studio, inventory, active, fav }: { def: FurnitureDefinition; studio: Studio; inventory: { current: HTMLDivElement | null }; active: boolean; fav: boolean }) {
   const g = useRef<{ id: number; x: number; y: number; dragging: boolean; suppressClick: boolean; before?: string } | null>(null);
-  const src = furnitureThumb(def);
+  const src = useFurnitureThumb(def);
 
   const world = (e: PointerEvent) => studio.scene.clientToWorld(e.clientX, e.clientY);
   const outside = (e: PointerEvent) => {

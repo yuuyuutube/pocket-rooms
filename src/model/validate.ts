@@ -93,6 +93,7 @@ export function sanitizeRoom(v: unknown): RoomData {
       background: /^#[0-9a-fA-F]{3,8}$/.test(bg) ? bg : '#f6e7d6',
       ...(typeof env.exterior === 'string' && ID_RE.test(env.exterior) ? { exterior: env.exterior } : {}),
     },
+    ...(isObj(v.functionState) && JSON.stringify(v.functionState).length < 64 * 1024 ? { functionState: JSON.parse(JSON.stringify(v.functionState)) } : {}),
     thumbnail: typeof v.thumbnail === 'string' && ID_RE.test(v.thumbnail) ? v.thumbnail : undefined,
     createdAt: num(v.createdAt, Date.now()),
     updatedAt: num(v.updatedAt, Date.now()),

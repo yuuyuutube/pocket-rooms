@@ -1,6 +1,6 @@
 # 家具與房間資料格式
 
-型別定義：`src/model/types.ts`。目前 `SCHEMA_VERSION = 1`。所有持久化紀錄都有穩定 id 與 `schemaVersion`；讀取時經過 `migrateRoom` / `sanitizeRoom`。
+型別定義：`src/model/types.ts`。房間 `SCHEMA_VERSION = 1`；家具定義 `FURNITURE_SCHEMA_VERSION = 2`（STAGE 3 只新增可選欄位，所有版本 1 的定義原樣即為合法的版本 2）。驗證程式：`src/model/furnitureSchema.ts`（瀏覽器與 `npm run furniture:validate` 共用）。所有持久化紀錄都有穩定 id 與 `schemaVersion`；讀取時經過 `migrateRoom` / `sanitizeRoom`。
 
 ## FurnitureDefinition（家具定義）
 
@@ -28,7 +28,14 @@
 | `walkableSurfaces?` | `{ id, rect, z }[]` | **角色**可站立的面（預留）。與 `surfaces`（可擺放家具的面）刻意分開 |
 | `standable?` / `jumpable?` | boolean | 角色可站上 / 可跳上（預留） |
 | `animation?` | `{ frames, fps } \| null` | 共用貼圖影格的輕量循環動效；不影響放置、碰撞或房間存檔 |
-| `interactionPoints?` | | 預留（STAGE 5+） |
+| `interactionPoints?` | `[]` | 預留（STAGE 5+），目前只接受空陣列 |
+| `shadow?` | boolean | 地面接觸陰影，預設 `true`；玻璃板、懸空裝飾可設 `false` |
+| `archived?` | boolean | 封存：從收藏欄隱藏，但已布置的房間照常顯示與操作 |
+| `creator?` / `source?` | string | 製作者、來源（例如「AI 協作」與工具名稱） |
+| `environmentTags?` / `materialTags?` | string[] | 預留：環境（室內 / 戶外 / 水邊）與材質（木 / 玻璃 / 布）標籤，供未來天氣、音效、搜尋使用 |
+| `abilities?` | (`decorative`/`animated`/`interactive`/`functional`)[] | 家具能力，可並存；未填 = 純裝飾。見下方「功能性家具（預留）」 |
+| `functions?` | `FurnitureFunctionBinding[]` | 預留（STAGE 5.2） |
+| `limits?` | `FurnitureLimits` | 預留（STAGE 5.2）：放置 / 啟用限制 |
 | `createdAt`, `updatedAt` | number | `updatedAt` 參與貼圖快取 key，改了定義就會重畫 |
 
 ### SurfaceDef（承載面）
@@ -69,14 +76,18 @@
 ### ArtSource
 
 ```ts
-| { kind: 'procedural'; model: string }          // 內建：程序化 SVG，model 註冊於 art/models.ts
-| { kind: 'image'; views: { 0?: ImageView, 1?: ..., 2?: ..., 3?: ... } }  // STAGE 3 自訂家具
-ImageView = { assetId?: string; mirrorOf?: Rotation; anchor: { x, y }; scale: number }
+| { kind: 'procedural'; model: string }   // 內建：程序化 SVG，model 註冊於 art/models.ts（匯入時只接受 builtin.*）
+| { kind: 'part' }                          // 自訂建築零件：圖由 footprint × height 產生（美術 = 碰撞 = 承載面）
+| { kind: 'image'; views: { 0?: ImageView, 1?: ..., 2?: ..., 3?: ... } }  // 圖片家具（FURNITURE LAB）
+ImageView = { assetId?: string; mirrorOf?: Rotation; anchor: { x, y }; scale: number; source?: ImageRecipe }
+ImageRecipe = { original: assetId; w; h; key?: { color, tolerance }; flipX?; crop?: { x, y, w, h }; pad? }
 ```
 
-- `anchor`：圖片中「占地中心、地面高度」那一點的像素位置。
-- `scale`：圖片像素 → 世界像素。
-- `mirrorOf`：此方向用另一方向的圖水平翻轉（只在家具左右對稱時使用，見美術規範）。
+- `anchor`：圖片中「占地中心、家具底面」那一點的像素位置（壁掛同樣是占地中心、底部）。
+- `scale`：圖片像素 → 世界像素；2x 素材用 `0.5`。
+- `mirrorOf`：此方向用另一方向的圖水平翻轉。是否鏡像由製作者決定（不對稱家具鏡像後左右會相反）。鏡像來源本身不能是鏡像。
+- `availableRotations` 只能列出有圖（或鏡像）的方向；驗證器不會假裝缺少的方向存在。
+- `source`：非破壞式處理紀錄。原圖另存為一個 asset，`assetId` 是處理後的結果；順序為「去背 → 翻轉 → 裁切 → 加邊」。重新編輯時從原圖重做，錨點換算見 `src/lab/imageOps.ts`。
 
 ### VariantDef
 
@@ -84,7 +95,39 @@ ImageView = { assetId?: string; mirrorOf?: Rotation; anchor: { x, y }; scale: nu
 { id: 'pink', swatch: '#f4a7b9', params: { body: '#f4a7b9', ... } }
 ```
 
-`params` 傳給程序化 model（顏色參數）；圖片型家具未來可用 `params.assetSet` 選擇另一組圖。
+`params` 傳給程序化 model（顏色參數）；建築零件用 `params = { c, a }`。
+
+圖片家具的變體可以有自己的圖：`views?: { 0?: ImageView, ... }`；某方向沒有變體圖時使用定義本身的圖。`name?` 是顯示名稱。所有變體**共用**占地、碰撞與承載面，所以換色永遠不會讓房間擺放失效。
+
+## 資料版本策略
+
+- 新功能優先以**可選欄位**加入；不提升版本、不需要遷移。STAGE 3 的所有新欄位都是這一類。
+- 讀取端接受 `schemaVersion ≤ FURNITURE_SCHEMA_VERSION`；更新的版本明確回報「不支援的資料版本」，不猜測內容。
+- 不相容變更才提升版本，並在 `furnitureSchema.ts` / `validate.ts` 加入遷移步驟；舊資料永遠在讀取時遷移、不在背景改寫。
+- 未知欄位：丟棄並提出警告（不會讓整件家具失敗）。
+- 浮點雜訊（`0.1 + 0.2`）在驗證時清除到 1e-6，避免接觸面判斷誤差；不會把使用者的明確數值吸附到其他格點。
+
+## 功能性家具（預留，STAGE 5.2 實作）
+
+家具能力分為 Decorative、Animated、Interactive、Functional，可以並存（例如會動又能播放音樂的唱機）。STAGE 3 只保存資料，**不執行任何功能**。
+
+```ts
+FurnitureFunctionBinding = {
+  functionId: string;                         // 內建 Function Registry 的 id，例如 'room.bgm'
+  params?: Record<string, string | number | boolean>;  // 只接受純值
+  trigger?: 'tap' | 'place' | 'always';       // 欣賞模式的觸發方式；編輯模式一律是選取
+  scope?: 'instance' | 'room' | 'world';      // 狀態存在哪裡
+  onRemove?: 'stop' | 'keep';                 // 家具移除時效果停止或保留
+}
+FurnitureLimits = { placement?: UsageLimit[]; activation?: UsageLimit[] }
+UsageLimit = { scope: 'furniture' | 'room' | 'world' | 'functionType'; max: number; functionId?: string }
+```
+
+- **只能放置一件**（`placement`）與**只能啟用一件**（`activation`）是不同的限制。沒有限制 = 無限。
+- `functionType` 以 `functionId` 計數：CD 播放器、唱機、音樂盒都是 `room.bgm`，同一房間同時只啟用一個時寫 `activation: [{ scope: 'functionType', max: 1, functionId: 'room.bgm' }]`。
+- 狀態：`FurnitureInstance.customState`（個體）、`RoomData.functionState`（房間，匯入時保留，上限 64KB）；世界層級狀態屬於 STAGE 5.2。
+- 安全：匯入的 JSON、SVG、素材包只能**指名**內建功能並傳入純值，永遠不執行任何程式碼；參數若是物件或函式會被拒絕。
+- 不得把功能做成強迫經營、每日任務或照顧義務；世界管理類必要功能永遠保留一般 UI 入口，移除家具不會造成操作死鎖。
 
 ## FurnitureInstance（房間中的家具個體）
 
@@ -125,19 +168,38 @@ ImageView = { assetId?: string; mirrorOf?: Rotation; anchor: { x, y }; scale: nu
 
 空間欄位全部是**可選**的新欄位，舊房間與舊定義不需要遷移，`SCHEMA_VERSION` 維持 1。
 
-## IndexedDB（`pocket-rooms`，version 1）
+## IndexedDB（`pocket-rooms`，version 2）
+
+版本 2（STAGE 3）只新增 `drafts`、`materials` 兩個 store；升級不改寫既有資料。
 
 | store | key | 內容 |
 | --- | --- | --- |
 | `rooms` | id | RoomData |
 | `furniture` | id | 使用者自訂 FurnitureDefinition（STAGE 3） |
 | `collections` | id | 使用者自訂系列 |
-| `assets` | id | `{ id, blob, type, createdAt }`（封面、自訂家具圖） |
+| `assets` | id | `{ id, blob, type, createdAt }`（封面、自訂家具圖）。工坊圖片以內容雜湊為 id（`img-` + SHA-256 前 32 字），同一張圖只存一次 |
+| `drafts` | id | 工坊草稿 `{ id, kind: furniture/floor/wallpaper, data, publishedId?, savedAt }`；房間永遠不讀草稿 |
+| `materials` | id | 已發布的自訂地板 / 壁紙 `CustomMaterial` |
 | `kv` | key | `favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`（已送出的範例房間批次，2 = 空中積木實驗室）、`thumb:<roomId>`（自動縮圖） |
 
 ## 修改定義時的相容規則
 
-- **不要改既有 id**。要淘汰家具時保留定義（可加 tag `retired` 未來從收藏欄隱藏）。
+- **不要改既有 id**。要淘汰家具時用 `archived: true` 封存（收藏欄隱藏、房間照常使用）。
 - 改占地 / 承載面可能讓既有擺放變得不合法：引擎仍會顯示，只是在下次移動時才套用新規則。
 - 刪除定義 → 房間顯示問號方塊，不會壞檔；放回定義即恢復。
 - 不相容的格式變更：提升 `SCHEMA_VERSION`，在 `validate.ts` 的 `migrateRoom` 加遷移步驟。
+
+## CustomMaterial（自訂地板 / 壁紙）
+
+```ts
+{
+  id, kind: 'floor' | 'wallpaper', name, swatch, custom: true, schemaVersion,
+  assetId,              // 平面圖（已投影的等角磁磚在匯入時轉回平面）
+  repeat,               // 一張圖覆蓋幾格（0.25–8）
+  mode: 'flat' | 'iso', // 原始素材的畫法，供重新編輯
+  fit?: 'repeat' | 'stretch',  // 壁紙：垂直重複，或拉伸成整面牆高
+  source?, collectionId?, tags?, archived?, createdAt, updatedAt
+}
+```
+
+房間的 `floorData.tiles` 與 `wallData.*.wallpaper` 直接存材質 id；自訂材質遺失時退回第一個內建材質顯示，房間資料不變。

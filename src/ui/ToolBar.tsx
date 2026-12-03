@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useStudio } from './hooks';
 import { IconButton, Segmented, swatchStyle } from './components/controls';
-import { furnitureThumb, materialThumb } from './thumbs';
+import { materialThumb, useFurnitureThumb } from './thumbs';
+import type { FurnitureDefinition, Rotation } from '../model/types';
 import { floorMaterial, wallMaterial } from '../art/materials';
 import { rememberBrush } from './Inventory';
 import type { FloorBrush } from '../studio/studio';
@@ -28,7 +29,7 @@ export function ToolBar() {
     const fav = s.favorites.includes(def.id);
     return (
       <div class={`toolbar ${shake ? 'shake' : ''}`}>
-        <img class="tool-thumb" src={furnitureThumb(def, t.variant, t.rotation)} alt={def.name} draggable={false} />
+        <PlaceThumb def={def} variant={t.variant} rotation={t.rotation} />
         {def.variants.length > 1 && (
           <div class="variant-row" role="radiogroup" aria-label="顏色">
             {def.variants.map((v) => (
@@ -36,7 +37,7 @@ export function ToolBar() {
                 type="button"
                 role="radio"
                 aria-checked={v.id === t.variant}
-                aria-label={v.id}
+                aria-label={v.name ?? v.id}
                 class={`swatch sm ${v.id === t.variant ? 'is-on' : ''}`}
                 style={swatchStyle(v.swatch)}
                 onClick={() => studio.setPlaceVariant(v.id)}
@@ -84,4 +85,9 @@ export function ToolBar() {
       {close}
     </div>
   );
+}
+
+function PlaceThumb({ def, variant, rotation }: { def: FurnitureDefinition; variant?: string; rotation: Rotation }) {
+  const src = useFurnitureThumb(def, variant, rotation);
+  return src ? <img class="tool-thumb" src={src} alt={def.name} draggable={false} /> : <span class="tool-thumb" />;
 }

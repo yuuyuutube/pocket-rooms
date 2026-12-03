@@ -306,8 +306,32 @@ function star(ctx: Ctx, x: number, y: number, r: number) {
 
 const floorMap = new Map(FLOORS.map((m) => [m.id, m]));
 const wallMap = new Map(WALLPAPERS.map((m) => [m.id, m]));
-export const floorMaterial = (id: string) => floorMap.get(id) ?? FLOORS[0];
-export const wallMaterial = (id: string) => wallMap.get(id) ?? WALLPAPERS[0];
+/** User made materials (FURNITURE LAB), registered once their image is decoded. */
+const customFloors = new Map<string, FloorMaterial & { archived?: boolean }>();
+const customWalls = new Map<string, WallMaterial & { archived?: boolean }>();
+let version = 0;
+
+export const floorMaterial = (id: string) => floorMap.get(id) ?? customFloors.get(id) ?? FLOORS[0];
+export const wallMaterial = (id: string) => wallMap.get(id) ?? customWalls.get(id) ?? WALLPAPERS[0];
+
+/** Changes whenever custom materials change (part of the backdrop cache key). */
+export const materialsVersion = () => version;
+
+export function registerMaterial(m: (FloorMaterial | WallMaterial) & { archived?: boolean }) {
+  if (m.kind === 'floor') customFloors.set(m.id, m);
+  else customWalls.set(m.id, m);
+  version++;
+}
+
+export function unregisterMaterial(id: string) {
+  if (customFloors.delete(id) || customWalls.delete(id)) version++;
+}
+
+export const isCustomMaterial = (id: string) => customFloors.has(id) || customWalls.has(id);
+
+/** Inventory lists: built-ins first, then user materials (archived ones stay usable in rooms but hidden). */
+export const floorList = (): FloorMaterial[] => [...FLOORS, ...[...customFloors.values()].filter((m) => !m.archived)];
+export const wallList = (): WallMaterial[] => [...WALLPAPERS, ...[...customWalls.values()].filter((m) => !m.archived)];
 
 /** Small preview swatch for UI buttons (flat, not projected). */
 export function materialPreview(m: FloorMaterial | WallMaterial, size = 96): string {
