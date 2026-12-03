@@ -30,7 +30,7 @@ export const kotatsu = builtIn({
     parts.push({kind:'poly',verts,faces,color:fabric,faceColors,decals:[],layer:0});
     // Distinct short trestles under a wide, softly draped quilt.
     for(const x of [-.59,.59]) parts.push(prismY([[x-.11,0],[x+.11,0],[x+.07,.52],[x-.07,.52]],-.44,.44,C.dark));
-    parts.push(rbox(-.87,-.67,.53,.87,.67,.65,.11,C.wood,{top:C.end,decals:[...plum(-.65,-.43,.652,.08,C.plum),{pts:topRect(-.75,.39,.75,.403,.652),fill:'#d2a574'}]}));
+    parts.push(rbox(-.87,-.67,.53,.87,.67,.65,.11,C.wood,{layer:1,top:C.end,decals:[...plum(-.65,-.43,.652,.08,C.plum),{pts:topRect(-.75,.39,.75,.403,.652),fill:'#d2a574'}]}));
     return parts;
   }
 });

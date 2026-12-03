@@ -15,14 +15,25 @@ export const bath=builtIn({
       const radius=r+phase*.014,outer=circ3([x,y,.543],[1,0,0],[0,1,0],radius,24,radius*.58),inner=circ3([x,y,.543],[1,0,0],[0,1,0],radius-.014,24,(radius-.014)*.58);
       for(let i=0;i<24;i++)decals.push({pts:[outer[i],outer[(i+1)%24],inner[(i+1)%24],inner[i]],fill:phase%3===0?'#c5e3d8':'#b9dbd0'});
     }
-    const parts:Prim[]=[prism(oval(1.28,.9),0,.15,shade(wood,.12)),...hoop(1.32,.94,.12,.1,.75,wood,true),
-      ...hoop(1.335,.955,.024,.22,.27,C.brass),...hoop(1.335,.955,.024,.57,.62,C.brass),
-      prism(oval(1.195,.815),.16,.54,C.water,{top:'#abd7cb',decals}),...hoop(1.36,.98,.18,.72,.78,wood)];
-    // Narrow stave seams stop below the rim and stay on the outside.
-    for(let i=0;i<32;i++) {
-      const a=i/32*Math.PI*2;const x=Math.cos(a)*1.322,y=Math.sin(a)*.942;
-      parts.push(rod([x,y,.28],[x,y,.56],.008,shade(wood,.14)));
+    const walls=hoop(1.32,.94,.12,.1,.75,wood,true);
+    for(const board of walls) {
+      // Hide the submerged interior below the waterline. Paint all visible dry
+      // walls after the water, avoiding BSP cuts across a perfectly flat liquid.
+      board.verts[2][2]=.54;board.verts[3][2]=.54;
+      // Only the exposed outer wall, dry inner wall and top are visible. End
+      // caps are internal stave joints; the sloped submerged underside must not
+      // paint over the separate water plane.
+      board.faces=board.faces.filter((_,i)=>i===1||i===2||i===4);
+      board.faceColors={2:shade(wood,.12)};
     }
+    const bands=[...hoop(1.335,.955,.024,.22,.27,C.brass),...hoop(1.335,.955,.024,.57,.62,C.brass)];
+    // Only the outside of a flush band is exposed. Its buried inner faces would
+    // otherwise become visible through the deliberately omitted submerged wall.
+    for(const band of bands){band.faces=[band.faces[2]];band.faceColors=undefined;}
+    const shell:Prim[]=[...walls,...bands,...hoop(1.36,.98,.18,.72,.78,wood)];
+    for(const part of shell)part.layer=2;
+    const parts:Prim[]=[prism(oval(1.28,.9),0,.15,shade(wood,.12)),
+      prism(oval(1.195,.815),.16,.54,C.water,{layer:1,top:'#abd7cb',decals}),...shell];
     for(const [x,y,z,s] of [[-.55,-.06,.62,.57],[.47,-.18,.68,.48],[.04,.28,.61,.44]])parts.push(...steam(x,y,z,s,phase));
     return parts;
   }
