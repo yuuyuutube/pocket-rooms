@@ -523,9 +523,30 @@ export class RoomScene {
     this.world.y = cy - r.top - before.y * z;
   }
 
+  /** Camera as the world point at the viewport centre + zoom (viewport size independent). */
+  getCamera(): { x: number; y: number; zoom: number } {
+    const z = this.zoom;
+    return { x: (this.app.screen.width / 2 - this.world.x) / z, y: (this.app.screen.height / 2 - this.world.y) / z, zoom: z };
+  }
+
+  setCamera(c: { x: number; y: number; zoom: number }) {
+    const z = clamp(c.zoom, ENGINE.minZoom, ENGINE.maxZoom);
+    this.world.scale.set(z);
+    this.world.x = this.app.screen.width / 2 - c.x * z;
+    this.world.y = this.app.screen.height / 2 - c.y * z;
+  }
+
   panBy(dx: number, dy: number) {
     this.world.x += dx;
     this.world.y += dy;
+  }
+
+  /** Zoom that fit() would use (the camera stores its zoom relative to this). */
+  fitZoom(room: RoomData, insets = { top: 64, bottom: 24, left: 16, right: 16 }): number {
+    const b = exteriorById(room.environmentSettings.exterior) ? exteriorBounds(room) : backdropBounds(room);
+    const vw = this.app.screen.width - insets.left - insets.right;
+    const vh = this.app.screen.height - insets.top - insets.bottom;
+    return clamp(Math.min(vw / (b.right - b.left), vh / (b.bottom - b.top)), ENGINE.minZoom, 1.6);
   }
 
   /** Fit the whole room inside the viewport, leaving room for UI chrome. */

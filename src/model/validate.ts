@@ -3,7 +3,7 @@
  * Never executes imported content; unknown fields are dropped, bad values repaired or rejected.
  */
 import { ENGINE } from '../engine/config';
-import type { FurnitureInstance, RoomData, Rotation } from './types';
+import type { FurnitureInstance, RoomData, RoomOrigin, Rotation } from './types';
 import { SCHEMA_VERSION } from './types';
 import { DEFAULT_FLOOR, DEFAULT_WALLPAPER } from './room';
 
@@ -97,7 +97,40 @@ export function sanitizeRoom(v: unknown): RoomData {
     thumbnail: typeof v.thumbnail === 'string' && ID_RE.test(v.thumbnail) ? v.thumbnail : undefined,
     createdAt: num(v.createdAt, Date.now()),
     updatedAt: num(v.updatedAt, Date.now()),
+    ...sanitizeWorldFields(v),
   };
+}
+
+const ORIGIN_KINDS: RoomOrigin['kind'][] = ['duplicate', 'template', 'import', 'snapshot', 'pack'];
+
+/** MY WORLD fields (STAGE 4.1). Absent fields stay absent so old rooms round-trip unchanged. */
+function sanitizeWorldFields(v: Record<string, unknown>): Partial<RoomData> {
+  const out: Partial<RoomData> = {};
+  if (typeof v.categoryId === 'string' && ID_RE.test(v.categoryId)) out.categoryId = v.categoryId;
+  if (Array.isArray(v.tags)) {
+    const tags = [...new Set(v.tags.filter((t): t is string => typeof t === 'string').map((t) => t.trim().slice(0, 20)).filter(Boolean))].slice(0, 12);
+    if (tags.length) out.tags = tags;
+  }
+  if (v.favorite === true) out.favorite = true;
+  if (v.archived === true) out.archived = true;
+  if (isObj(v.camera)) {
+    const c = v.camera;
+    if ([c.x, c.y, c.zoom].every((n) => typeof n === 'number' && isFinite(n))) {
+      out.camera = { x: c.x as number, y: c.y as number, zoom: Math.min(10, Math.max(0.1, c.zoom as number)) };
+    }
+  }
+  if (typeof v.lastOpenedAt === 'number' && isFinite(v.lastOpenedAt)) out.lastOpenedAt = v.lastOpenedAt;
+  if (isObj(v.origin) && ORIGIN_KINDS.includes(v.origin.kind as RoomOrigin['kind'])) {
+    const o = v.origin;
+    out.origin = { kind: o.kind as RoomOrigin['kind'], at: num(o.at, 0) };
+    if (typeof o.from === 'string' && ID_RE.test(o.from)) out.origin.from = o.from;
+    if (typeof o.name === 'string') out.origin.name = o.name.slice(0, 40);
+  }
+  if (isObj(v.snapshot) && typeof v.snapshot.of === 'string' && ID_RE.test(v.snapshot.of)) {
+    out.snapshot = { of: v.snapshot.of, at: num(v.snapshot.at, 0) };
+    if (typeof v.snapshot.label === 'string' && v.snapshot.label.trim()) out.snapshot.label = v.snapshot.label.trim().slice(0, 40);
+  }
+  return out;
 }
 
 /** Upgrades stored rooms to the current schema (v1 is current). */

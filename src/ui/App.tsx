@@ -78,7 +78,7 @@ function Shell() {
 
   studio.insets = () => ({ top: s.photo ? 24 : 72, bottom: (s.photo ? 96 : invH) + 16, left: 16, right: 16 });
   const fit = () => studio.fitView();
-  useEffect(() => { fit(); }, [s.room.id]);
+  useEffect(() => { studio.restoreView(); }, [s.room.id]);
 
   const openWorld = () => {
     captureAutoThumb(studio);

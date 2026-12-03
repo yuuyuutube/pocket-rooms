@@ -79,6 +79,35 @@ export function removeInstances(room: RoomData, ids: string[]): RoomData {
   return { ...room, furnitureInstances: room.furnitureInstances.filter((i) => !kill.has(i.instanceId)) };
 }
 
+/**
+ * Full room copy: new room id and new instance ids, parent links (and any string in
+ * customState / functionState equal to an old instance id) remapped to the new ids, so the
+ * copy never refers to the source room. Definitions and image assets are shared, not copied.
+ */
+export function cloneRoom(room: RoomData, patch: Partial<RoomData> = {}): RoomData {
+  const map = new Map(room.furnitureInstances.map((i) => [i.instanceId, newId('fi')]));
+  const remap = (v: unknown): unknown => {
+    if (typeof v === 'string') return map.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(remap);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, remap(x)]));
+    return v;
+  };
+  const copy: RoomData = JSON.parse(JSON.stringify(room));
+  copy.id = newId('room');
+  copy.furnitureInstances = copy.furnitureInstances.map((i) => {
+    const n: FurnitureInstance = { ...i, instanceId: map.get(i.instanceId)! };
+    if (n.parentInstanceId) n.parentInstanceId = map.get(n.parentInstanceId) ?? n.parentInstanceId;
+    if (n.customState) n.customState = remap(n.customState) as Record<string, unknown>;
+    return n;
+  });
+  if (copy.functionState) copy.functionState = remap(copy.functionState) as Record<string, unknown>;
+  const now = Date.now();
+  delete copy.snapshot;
+  delete copy.camera;
+  delete copy.lastOpenedAt;
+  return { ...copy, createdAt: now, updatedAt: now, ...patch };
+}
+
 /** Deep copies a subtree with fresh ids. The root keeps its parent link fields. */
 export function cloneSubtree(room: RoomData, rootId: string): FurnitureInstance[] {
   const ids = subtreeIds(room, rootId);

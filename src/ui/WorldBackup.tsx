@@ -33,6 +33,7 @@ export const formatBytes = (n: number) =>
 
 const ROWS: Array<{ key: keyof BackupCounts; icon: string; label: string }> = [
   { key: 'rooms', icon: I.mdiHomeOutline, label: '房間' },
+  { key: 'snapshots', icon: I.mdiBackupRestore, label: '房間快照' },
   { key: 'furniture', icon: I.mdiSofaOutline, label: '自製家具' },
   { key: 'materials', icon: I.mdiTextureBox, label: '自製地板與壁紙' },
   { key: 'collections', icon: I.mdiShapeOutline, label: '系列' },
@@ -77,7 +78,7 @@ export function BackupButton() {
       const now = await readWorld();
       const last = await kvGet<number>('lastBackupAt', 0);
       const newest = Math.max(0, ...now.records.rooms.map((r) => Number(r.updatedAt) || 0));
-      const currentRooms = now.records.rooms.map((r) => ({ id: String(r.id), name: String(r.name) }));
+      const currentRooms = now.records.rooms.filter((r) => !r.snapshot).map((r) => ({ id: String(r.id), name: String(r.name) }));
       setPreview({ p, current: countWorld(now), currentRooms, stale: newest > last });
     } catch (e) {
       console.error(e);
@@ -152,10 +153,11 @@ function RestorePreview({ p, current, currentRooms, stale, busy, onCancel, onExp
   const when = p.manifest?.createdAt ? new Date(p.manifest.createdAt) : undefined;
   const errors = p.problems.filter((x) => x.level === 'error');
   // rooms after the restore: kept (same id), new, and current rooms that would disappear
-  const backupIds = new Set((p.world?.records.rooms ?? []).map((r) => String(r.id)));
+  const backupRooms = (p.world?.records.rooms ?? []).filter((r) => !r.snapshot);
+  const backupIds = new Set(backupRooms.map((r) => String(r.id)));
   const currentIds = new Set(currentRooms.map((r) => r.id));
   const rooms = [
-    ...(p.world?.records.rooms ?? []).map((r) => ({ id: String(r.id), name: String(r.name), state: currentIds.has(String(r.id)) ? 'keep' : 'new' })),
+    ...backupRooms.map((r) => ({ id: String(r.id), name: String(r.name), state: currentIds.has(String(r.id)) ? 'keep' : 'new' })),
     ...currentRooms.filter((r) => !backupIds.has(r.id)).map((r) => ({ ...r, state: 'gone' })),
   ];
   const warns = p.problems.filter((x) => x.level === 'warn');

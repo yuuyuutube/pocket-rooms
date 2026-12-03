@@ -36,7 +36,7 @@ export interface WorldSnapshot {
 }
 
 export interface BackupCounts {
-  rooms: number; furniture: number; collections: number; materials: number; drafts: number; kv: number; assets: number;
+  rooms: number; snapshots: number; furniture: number; collections: number; materials: number; drafts: number; kv: number; assets: number;
 }
 export interface BackupManifest {
   kind: typeof BACKUP_KIND;
@@ -88,7 +88,8 @@ function emptyRecords(): Record<RecordStore, Rec[]> {
 
 export function countWorld(w: WorldSnapshot): BackupCounts {
   return {
-    rooms: w.records.rooms.length, furniture: w.records.furniture.length, collections: w.records.collections.length,
+    rooms: w.records.rooms.filter((r) => !r.snapshot).length, snapshots: w.records.rooms.filter((r) => r.snapshot).length,
+    furniture: w.records.furniture.length, collections: w.records.collections.length,
     materials: w.records.materials.length, drafts: w.records.drafts.length, kv: w.kv.length, assets: w.assets.length,
   };
 }
@@ -220,7 +221,7 @@ export async function exportWorld(mode: 'full' | 'light' = 'full'): Promise<{ bl
   return { blob: new Blob([zip as BlobPart], { type: 'application/zip' }), name: backupFileName(now), manifest };
 }
 
-const ZERO: BackupCounts = { rooms: 0, furniture: 0, collections: 0, materials: 0, drafts: 0, kv: 0, assets: 0 };
+const ZERO: BackupCounts = { rooms: 0, snapshots: 0, furniture: 0, collections: 0, materials: 0, drafts: 0, kv: 0, assets: 0 };
 
 /**
  * Reads and validates a backup without touching the database. `fatal` means refuse;

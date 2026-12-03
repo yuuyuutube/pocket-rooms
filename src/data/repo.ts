@@ -1,4 +1,4 @@
-import type { CollectionDef, CustomMaterial, FurnitureDefinition, RoomData } from '../model/types';
+import type { CollectionDef, CustomMaterial, FurnitureDefinition, RoomData, RoomOrigin } from '../model/types';
 import { db, kvGet, kvSet, type DraftRecord } from './db';
 import { migrateRoom } from '../model/validate';
 
@@ -10,14 +10,42 @@ export interface RoomMeta {
   createdAt: number;
   updatedAt: number;
   count: number;
+  categoryId?: string;
+  tags: string[];
+  favorite: boolean;
+  archived: boolean;
+  lastOpenedAt?: number;
+  origin?: RoomOrigin;
+  /** Number of snapshots kept for this room. */
+  snapshots: number;
 }
 
+export interface SnapshotMeta { id: string; of: string; at: number; label?: string; name: string; count: number; size: { w: number; d: number } }
+
+const meta = (r: RoomData, snaps: number): RoomMeta => ({
+  id: r.id, name: r.name, size: r.size, thumbnail: r.thumbnail, createdAt: r.createdAt, updatedAt: r.updatedAt,
+  count: r.furnitureInstances.length, categoryId: r.categoryId, tags: r.tags ?? [], favorite: !!r.favorite, archived: !!r.archived,
+  lastOpenedAt: r.lastOpenedAt, origin: r.origin, snapshots: snaps,
+});
+
 export const roomsRepo = {
+  /** Rooms (snapshots excluded), oldest first. */
   async list(): Promise<RoomMeta[]> {
     const all = await (await db()).getAll('rooms');
+    const snaps = new Map<string, number>();
+    for (const r of all) if (r.snapshot) snaps.set(r.snapshot.of, (snaps.get(r.snapshot.of) ?? 0) + 1);
     return all
-      .map((r) => ({ id: r.id, name: r.name, size: r.size, thumbnail: r.thumbnail, createdAt: r.createdAt, updatedAt: r.updatedAt, count: r.furnitureInstances.length }))
+      .filter((r) => !r.snapshot)
+      .map((r) => meta(r, snaps.get(r.id) ?? 0))
       .sort((a, b) => a.createdAt - b.createdAt);
+  },
+  /** Snapshots of one room, newest first. */
+  async snapshots(roomId: string): Promise<SnapshotMeta[]> {
+    const all = await (await db()).getAll('rooms');
+    return all
+      .filter((r) => r.snapshot?.of === roomId)
+      .map((r) => ({ id: r.id, of: roomId, at: r.snapshot!.at, label: r.snapshot!.label, name: r.name, count: r.furnitureInstances.length, size: r.size }))
+      .sort((a, b) => b.at - a.at);
   },
   async get(id: string): Promise<RoomData | undefined> {
     const r = await (await db()).get('rooms', id);
@@ -31,6 +59,14 @@ export const roomsRepo = {
   },
   async count() {
     return (await db()).count('rooms');
+  },
+  /** Every room record including snapshots (furniture usage checks and migrations). */
+  async allRecords(): Promise<RoomData[]> {
+    return (await (await db()).getAll('rooms')).map(migrateRoom);
+  },
+  /** Real rooms only (snapshots excluded). */
+  async roomCount() {
+    return (await (await db()).getAll('rooms')).filter((r) => !r.snapshot).length;
   },
 };
 

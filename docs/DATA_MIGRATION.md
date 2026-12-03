@@ -8,13 +8,13 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 
 | Store | Key | 內容 | 版本欄位 | 誰會寫 |
 |---|---|---|---|---|
-| `rooms` | `id` | `RoomData`：尺寸、地板格、牆、家具實例（含父子堆疊）、環境、`thumbnail`（asset id） | `schemaVersion`（目前 1） | Studio 存檔、房間匯入、複製 |
+| `rooms` | `id` | `RoomData`：尺寸、地板格、牆、家具實例（含父子堆疊）、環境、`thumbnail`（asset id）、MY WORLD 選填欄位；**房間快照**也在這裡（帶 `snapshot` 欄位） | `schemaVersion`（目前 1） | Studio 存檔、房間匯入、複製、快照 |
 | `furniture` | `id` | 使用者發布的 `FurnitureDefinition`（工坊、家具檔匯入） | `schemaVersion`（目前 2） | 工坊發布、家具檔匯入 |
 | `collections` | `id` | 使用者系列 `{ id, name, color }` | 無 | 工坊、家具檔匯入 |
 | `materials` | `id` | 自製地板 / 壁紙 `CustomMaterial` | `schemaVersion` | 工坊發布 |
 | `drafts` | `id` | 工坊草稿 `{ id, kind, data, publishedId?, savedAt }`；房間不讀 | 依 `data` | 工坊 |
 | `assets` | `id` | 圖片 Blob `{ id, blob, type, createdAt }`；工坊圖片以內容雜湊 `img-<32hex>` 為 id | 無 | 封面、工坊、匯入 |
-| `kv` | 字串 key（out-of-line） | `favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
+| `kv` | 字串 key（out-of-line） | `roomCategories`、`worldSort`、`favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
 
 引用關係（刪除或清理前必須檢查）：
 

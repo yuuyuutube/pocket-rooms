@@ -23,7 +23,7 @@ export const TOUR_STEPS: TourStep[] = [
   { target: ['.topbar [aria-label="拍照"]'], text: '拍照：隱藏介面輸出高解析度圖片，也可以設為房間封面。' },
   { target: ['.topbar [aria-label^="家具工坊"]'], text: '家具工坊：用自己的圖片做家具、地板和壁紙。' },
   { target: ['.topbar [aria-label="房間設定"]'], text: '房間大小、左右牆、格線和背景色。' },
-  { target: ['.room-home'], text: '我的房間們：新增、切換、改名、複製和匯出房間。' },
+  { target: ['.room-home'], text: '我的房間們：所有房間的收藏冊。分類、最愛、快照、複製、匯出，也在這裡建立新房間。' },
   { target: ['.zoombar'], text: '縮放與置中。想再看一次說明，按這裡的問號。' },
 ];
 

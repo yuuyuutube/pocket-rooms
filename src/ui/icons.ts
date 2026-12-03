@@ -15,6 +15,9 @@ export {
   mdiNewBox, mdiForestOutline, mdiPineTree, mdiHammerWrench, mdiHelpCircleOutline, mdiArrowRight,
   mdiArchiveOutline, mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline, mdiAlertOutline, mdiAlertCircleOutline,
   mdiHomeOutline, mdiTextureBox, mdiShapeOutline, mdiPencilRuler, mdiImageMultipleOutline, mdiCogOutline, mdiDatabaseOutline,
+  mdiStorefrontOutline, mdiSilverwareForkKnife, mdiTree, mdiPaletteOutline, mdiStarOutline, mdiSnowflake, mdiMusicNote, mdiFlaskOutline,
+  mdiArchiveRemoveOutline, mdiSort, mdiTagOutline, mdiCameraRetakeOutline, mdiImageAutoAdjust, mdiPencilOutline, mdiChevronLeft, mdiChevronRight,
+  mdiCalendarOutline, mdiClockOutline, mdiSourceBranch, mdiCameraPlusOutline, mdiBackupRestore, mdiShapePlusOutline, mdiHomeImportOutline,
 } from '@mdi/js';
 
 /** Custom glyphs in a 24x24 box (drawn to match the isometric room). */

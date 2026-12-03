@@ -275,6 +275,33 @@ export interface RoomData {
   thumbnail?: string;
   createdAt: number;
   updatedAt: number;
+
+  // ---- MY WORLD (STAGE 4.1); all optional, old rooms simply lack them
+  /** Room category id (see data/roomCategories.ts). Missing or unknown = uncategorised. */
+  categoryId?: string;
+  tags?: string[];
+  favorite?: boolean;
+  /** Hidden from the room list (kept, restorable). */
+  archived?: boolean;
+  /** Last camera: world point at the viewport centre and zoom. */
+  camera?: RoomCamera;
+  lastOpenedAt?: number;
+  /** Where the room came from (duplicate, template, import, snapshot). Informational only. */
+  origin?: RoomOrigin;
+  /** Set on snapshot records: they live in the rooms store but never show as rooms. */
+  snapshot?: { of: string; at: number; label?: string };
+}
+
+/** World point at the viewport centre, and zoom relative to "fit the whole room" (1 = fit). */
+export interface RoomCamera { x: number; y: number; zoom: number }
+
+export interface RoomOrigin {
+  kind: 'duplicate' | 'template' | 'import' | 'snapshot' | 'pack';
+  /** Source room id (duplicate / snapshot) or template / pack id. */
+  from?: string;
+  /** Source name at the time of copying (the source may be renamed or deleted later). */
+  name?: string;
+  at: number;
 }
 
 export interface CollectionDef {

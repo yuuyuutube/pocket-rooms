@@ -15,7 +15,7 @@ import type { RoomData } from './model/types';
 
 async function loadInitialRoom(): Promise<{ room: RoomData; persistent: boolean }> {
   try {
-    if ((await roomsRepo.count()) === 0) {
+    if ((await roomsRepo.roomCount()) === 0) {
       // first launch (or every room was removed outside the app): seed sample rooms
       const rooms = (await prefs.seeded()) ? [emptyRoom()] : seedRooms();
       for (const r of rooms) await roomsRepo.put(r);
@@ -48,7 +48,7 @@ async function main() {
   const scene = new RoomScene();
   let studio: Studio | undefined;
   await scene.init(stageEl, () => studio?.renderScene());
-  studio = new Studio(catalog, scene, { confirm: dialogs.confirm, toast }, room);
+  studio = new Studio(catalog, scene, { confirm: dialogs.confirm, toast, choose: dialogs.choose }, room);
   studio.emit();
   // lab publishes are usable at once: no reload, no rebuild
   catalog.onChange(() => studio?.refresh());
@@ -69,7 +69,7 @@ async function main() {
 
   const s = studio;
   const flush = () => {
-    if (s.state.save !== 'saved') void s.saveNow();
+    if (s.state.save !== 'saved' || s.cameraMoved()) void s.saveNow();
   };
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {

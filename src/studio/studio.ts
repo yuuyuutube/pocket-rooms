@@ -12,12 +12,13 @@ import {
 } from '../engine/placement';
 import { resolveRoom, resolvedSurfaces, subtreeIds, type ResolvedMap, type ResolvedInstance } from '../engine/resolve';
 import {
-  History, addInstances, cloneSubtree, createRoom, fillFloor, newId, removeInstances, replaceInstance,
+  History, addInstances, cloneRoom, cloneSubtree, createRoom, fillFloor, newId, removeInstances, replaceInstance,
   resizeRoom, setFloorTiles, setWallVisible, setWallpaper,
 } from '../model/room';
-import type { FurnitureDefinition, FurnitureInstance, RoomData, Rotation } from '../model/types';
+import type { FurnitureDefinition, FurnitureInstance, RoomCamera, RoomData, RoomOrigin, Rotation } from '../model/types';
 import type { FurnitureCatalog } from '../data/catalog';
 import { prefs, roomsRepo, type RoomMeta } from '../data/repo';
+import { kvGet, kvSet } from '../data/db';
 import type { Highlight, RoomScene } from '../render/scene';
 import { exteriorById } from '../content/exteriors';
 
@@ -64,7 +65,14 @@ export interface StudioState {
 export interface UiBridge {
   confirm(opts: { message: string; ok: string; danger?: boolean }): Promise<boolean>;
   toast(msg: string): void;
+  /** Several choices; resolves with the chosen id, or null when dismissed. Optional (tests). */
+  choose?(opts: { message: string; options: Array<{ id: string; text: string; tone?: 'accent' | 'danger' | 'default' }> }): Promise<string | null>;
 }
+
+/** Room metadata (MY WORLD): never part of undo / redo, edited without touching the layout. */
+export type RoomMetaPatch = Partial<Pick<RoomData, 'categoryId' | 'tags' | 'favorite' | 'archived'>>;
+const META_KEYS = ['categoryId', 'tags', 'favorite', 'archived', 'camera', 'lastOpenedAt', 'origin'] as const;
+export const MAX_SNAPSHOTS = 20;
 
 type Drag =
   | { kind: 'pending'; id: string; start: Vec2; hits: string[]; wasSelected: boolean }
@@ -139,6 +147,35 @@ export class Studio {
     this.viewChanged();
   }
 
+  /**
+   * Last camera of the room when it has one, else fit the room. The stored zoom is relative to
+   * the fit zoom, so a camera saved on a desktop still frames the room sensibly on a phone.
+   */
+  restoreView() {
+    const c = this.state.room.camera;
+    const fit = c && this.scene.fitZoom?.(this.state.room, this.insets());
+    if (c && fit && this.scene.setCamera) {
+      this.scene.setCamera({ x: c.x, y: c.y, zoom: c.zoom * fit });
+      this.viewChanged();
+    } else this.fitView();
+  }
+
+  private savedCamera?: RoomCamera;
+  /** Camera of the open room (undefined in tests without a real scene). */
+  camera(): RoomCamera | undefined {
+    if (this.state.sandbox) return undefined;
+    const c = this.scene.getCamera?.();
+    const fit = this.scene.fitZoom?.(this.state.room, this.insets());
+    if (!c || !fit) return undefined;
+    return { x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, zoom: Math.round((c.zoom / fit) * 1000) / 1000 };
+  }
+  /** True when the camera moved noticeably since the last save. */
+  cameraMoved(): boolean {
+    const c = this.camera(), s = this.savedCamera;
+    if (!c) return false;
+    return !s || Math.abs(c.x - s.x) > 2 || Math.abs(c.y - s.y) > 2 || Math.abs(c.zoom - s.zoom) > 0.02;
+  }
+
   viewChanged() {
     this.state = { ...this.state, viewTick: this.state.viewTick + 1 };
     for (const l of this.listeners) l();
@@ -175,7 +212,9 @@ export class Studio {
     const room = this.state.room;
     this.set({ save: 'saving' });
     try {
-      await roomsRepo.put(room);
+      const camera = this.camera();
+      await roomsRepo.put(camera ? { ...room, camera } : room);
+      this.savedCamera = camera;
       await prefs.setLastRoom(room.id);
       if (this.state.room === room) this.set({ save: 'saved' });
       await this.refreshRooms();
@@ -286,18 +325,31 @@ export class Studio {
   // ------------------------------------------------------------------ history
   undo() {
     this.cancel();
-    const prev = this.history.undo(this.state.room);
-    if (!prev) return;
+    const undone = this.history.undo(this.state.room);
+    if (!undone) return;
+    const prev = this.keepMeta(undone);
     this.set({ room: prev, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(prev), save: 'dirty' });
     this.scheduleSave();
   }
 
   redo() {
     this.cancel();
-    const next = this.history.redo(this.state.room);
-    if (!next) return;
+    const redone = this.history.redo(this.state.room);
+    if (!redone) return;
+    const next = this.keepMeta(redone);
     this.set({ room: next, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(next), save: 'dirty' });
     this.scheduleSave();
+  }
+
+  /** Copies the current metadata onto a layout taken from history. */
+  private keepMeta(r: RoomData): RoomData {
+    const cur = this.state.room as unknown as Record<string, unknown>;
+    const out = { ...r } as unknown as Record<string, unknown>;
+    for (const k of META_KEYS) {
+      if (cur[k] === undefined) delete out[k];
+      else out[k] = cur[k];
+    }
+    return out as unknown as RoomData;
   }
 
   private keepSel(room: RoomData) {
@@ -886,8 +938,13 @@ export class Studio {
       if (!validatePlacement(shape, new Map(), r, new Set()).ok) out.push(r.inst.instanceId);
     }
     if (out.length) {
-      const ok = await this.ui.confirm({ message: `有 ${out.length} 件家具會超出房間，要收起它們嗎？`, ok: '收起並調整', danger: true });
-      if (!ok) return;
+      // never silently: the user sees how many, can keep a snapshot, and Undo brings them back
+      const message = `有 ${out.length} 件家具（連同上面的物品）會超出新的範圍並收起。可以用復原或快照找回。`;
+      const choice = this.ui.choose
+        ? await this.ui.choose({ message, options: [{ id: 'snap', text: '先建立快照，再調整', tone: 'accent' }, { id: 'go', text: '收起並調整', tone: 'danger' }] })
+        : ((await this.ui.confirm({ message, ok: '收起並調整', danger: true })) ? 'go' : null);
+      if (!choice) return;
+      if (choice === 'snap' && !(await this.createSnapshot(room.id, `調整為 ${w}×${d} 前`, true))) return;
     }
     this.commit(removeInstances(next, out));
     this.fitView();
@@ -923,34 +980,155 @@ export class Studio {
     if (id === this.state.room.id) return;
     await this.saveNow();
     const room = await roomsRepo.get(id);
-    if (!room) return;
+    if (!room || room.snapshot) return;
     this.loadRoom(room);
+    await this.markOpened();
   }
 
   loadRoom(room: RoomData) {
     this.cancel();
     this.history.clear();
     this.resolvedCache = undefined;
+    this.savedCamera = room.camera;
     this.set({ room, selection: null, tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved' });
-    this.fitView();
+    this.restoreView();
     void prefs.setLastRoom(room.id);
   }
 
-  async createRoom(name: string, w: number, d: number) {
-    const room = createRoom(name, w, d);
+  /** Records that the open room was used now (MY WORLD "recently used"). */
+  async markOpened() {
+    if (this.state.sandbox) return;
+    this.set({ room: { ...this.state.room, lastOpenedAt: Date.now() } });
+    await this.saveNow();
+  }
+
+  async createRoom(name: string, w: number, d: number, opts: { floor?: string; wallpaper?: string; categoryId?: string } = {}) {
+    const room = createRoom(name, w, d, {
+      ...(opts.floor ? { floorData: { tiles: new Array(w * d).fill(opts.floor) } } : {}),
+      ...(opts.wallpaper ? { wallData: { left: { wallpaper: opts.wallpaper, visible: true }, right: { wallpaper: opts.wallpaper, visible: true }, height: ENGINE.wallHeight } } : {}),
+    });
+    if (opts.categoryId) room.categoryId = opts.categoryId;
     await roomsRepo.put(room);
     await this.saveNow();
     this.loadRoom(room);
+    await this.markOpened();
     await this.refreshRooms();
   }
 
-  async duplicateRoom(id: string) {
-    const src = id === this.state.room.id ? this.state.room : await roomsRepo.get(id);
-    if (!src) return;
-    const now = Date.now();
-    const copy: RoomData = { ...JSON.parse(JSON.stringify(src)), id: newId('room'), name: `${src.name} 2`.slice(0, 40), thumbnail: src.thumbnail, createdAt: now, updatedAt: now };
-    await roomsRepo.put(copy);
+  /** New room from a built-in example (always fresh ids, so the same example can be added twice). */
+  async createFromTemplate(template: RoomData, templateId: string) {
+    const room = cloneRoom(template, { name: template.name, origin: { kind: 'template', from: templateId, name: template.name, at: Date.now() } });
+    delete room.thumbnail;
+    await roomsRepo.put(room);
     await this.refreshRooms();
+    return room;
+  }
+
+  /** Full copy with new room and instance ids (parent links remapped). Works for snapshots too. */
+  async duplicateRoom(id: string, name?: string): Promise<RoomData | undefined> {
+    if (id === this.state.room.id) await this.saveNow();
+    const src = id === this.state.room.id ? this.state.room : await roomsRepo.get(id);
+    if (!src) return undefined;
+    const origin: RoomOrigin = src.snapshot
+      ? { kind: 'snapshot', from: src.snapshot.of, name: src.name, at: Date.now() }
+      : { kind: 'duplicate', from: src.id, name: src.name, at: Date.now() };
+    const copy = cloneRoom(src, { name: (name ?? `${src.name} 2`).slice(0, 40), origin });
+    delete copy.favorite;
+    delete copy.archived;
+    await roomsRepo.put(copy);
+    // the automatic preview of the source is a fine first cover until the copy is opened
+    const thumb = src.snapshot ? null : await kvGet<string | null>(`thumb:${src.id}`, null);
+    if (thumb && !copy.thumbnail) await kvSet(`thumb:${copy.id}`, thumb);
+    await this.refreshRooms();
+    return copy;
+  }
+
+  /** Favourite / category / tags / archive. Not undoable, never changes the layout or updatedAt. */
+  async updateRoomMeta(id: string, patch: RoomMetaPatch) {
+    const apply = (r: RoomData): RoomData => {
+      const out = { ...r, ...patch } as unknown as Record<string, unknown>;
+      for (const [k, v] of Object.entries(patch)) if (v === undefined || v === false || v === '' || (Array.isArray(v) && !v.length)) delete out[k];
+      return out as unknown as RoomData;
+    };
+    if (id === this.state.room.id && !this.state.sandbox) {
+      this.set({ room: apply(this.state.room) });
+      await this.saveNow();
+    } else {
+      const r = await roomsRepo.get(id);
+      if (!r || r.snapshot) return;
+      await roomsRepo.put(apply(r));
+    }
+    await this.refreshRooms();
+  }
+
+  // ------------------------------------------------------------------ snapshots
+  /**
+   * Saves a copy of a room's current state (same instance ids, so restoring is exact).
+   * Manual snapshots are capped; automatic ones (before a restore / resize) are not.
+   */
+  async createSnapshot(roomId: string, label?: string, auto = false): Promise<RoomData | undefined> {
+    if (roomId === this.state.room.id) await this.saveNow();
+    const src = roomId === this.state.room.id ? this.state.room : await roomsRepo.get(roomId);
+    if (!src || src.snapshot) return undefined;
+    if (!auto && (await roomsRepo.snapshots(roomId)).length >= MAX_SNAPSHOTS) {
+      this.ui.toast(`每個房間最多 ${MAX_SNAPSHOTS} 個快照，請先刪除舊的快照`);
+      return undefined;
+    }
+    const now = Date.now();
+    const snap: RoomData = { ...JSON.parse(JSON.stringify(src)), id: newId('snap'), snapshot: { of: roomId, at: now, ...(label ? { label: label.slice(0, 40) } : {}) } };
+    for (const k of ['favorite', 'archived', 'camera', 'lastOpenedAt'] as const) delete snap[k];
+    await roomsRepo.put(snap);
+    await this.refreshRooms();
+    return snap;
+  }
+
+  /**
+   * Puts a snapshot's layout back into its room. The current state is snapshotted first, and
+   * for the open room the restore is one undo step. Room identity and metadata stay.
+   */
+  async restoreSnapshot(snapId: string): Promise<boolean> {
+    const snap = await roomsRepo.get(snapId);
+    if (!snap?.snapshot) return false;
+    const roomId = snap.snapshot.of;
+    const open = roomId === this.state.room.id && !this.state.sandbox;
+    const cur = open ? this.state.room : await roomsRepo.get(roomId);
+    if (!cur) return false;
+    if (!(await this.createSnapshot(roomId, '還原快照前', true))) return false;
+    const base = open ? this.state.room : cur;
+    const restored: RoomData = {
+      ...base,
+      size: snap.size, floorData: snap.floorData, wallData: snap.wallData, furnitureInstances: snap.furnitureInstances,
+      environmentSettings: snap.environmentSettings, updatedAt: Date.now(),
+    };
+    if (snap.functionState) restored.functionState = snap.functionState;
+    else delete restored.functionState;
+    if (open) {
+      this.cancel();
+      this.commit(restored, { keepSelection: false });
+      await this.saveNow();
+      this.fitView();
+    } else {
+      await roomsRepo.put(restored);
+    }
+    await this.refreshRooms();
+    return true;
+  }
+
+  async deleteSnapshot(snapId: string) {
+    const snap = await roomsRepo.get(snapId);
+    if (!snap?.snapshot) return;
+    await roomsRepo.delete(snapId);
+    await this.refreshRooms();
+  }
+
+  async renameSnapshot(snapId: string, label: string) {
+    const snap = await roomsRepo.get(snapId);
+    if (!snap?.snapshot) return;
+    const l = label.trim().slice(0, 40);
+    const next = { ...snap.snapshot };
+    if (l) next.label = l;
+    else delete next.label;
+    await roomsRepo.put({ ...snap, snapshot: next });
   }
 
   async renameRoom(id: string, name: string) {
@@ -969,9 +1147,11 @@ export class Studio {
     await this.refreshRooms();
   }
 
+  /** Deletes a room together with its snapshots. */
   async deleteRoom(id: string) {
     const list = await roomsRepo.list();
     if (list.length <= 1) return this.ui.toast('至少需要保留一個房間');
+    for (const sn of await roomsRepo.snapshots(id)) await roomsRepo.delete(sn.id);
     await roomsRepo.delete(id);
     if (id === this.state.room.id) {
       const next = list.find((r) => r.id !== id)!;
@@ -985,7 +1165,9 @@ export class Studio {
     const existing = await roomsRepo.get(room.id);
     const now = Date.now();
     // never overwrite silently: imported rooms always become new rooms
-    const fresh: RoomData = existing ? { ...room, id: newId('room'), name: `${room.name}`, createdAt: now, updatedAt: now } : room;
+    const base: RoomData = existing ? cloneRoom(room, { name: room.name }) : { ...room };
+    delete base.snapshot;
+    const fresh: RoomData = { ...base, origin: room.origin ?? { kind: 'import', name: room.name, at: now } };
     await roomsRepo.put(fresh);
     await this.refreshRooms();
     return fresh;
@@ -995,6 +1177,23 @@ export class Studio {
     if (this.state.sandbox) return;
     this.commit({ ...this.state.room, thumbnail: assetId });
     await this.saveNow();
+  }
+
+  /** Back to the automatic cover (the custom image asset is kept; cleanup handles orphans). */
+  async clearCover(id: string) {
+    if (id === this.state.room.id && !this.state.sandbox) {
+      if (!this.state.room.thumbnail) return;
+      const next = { ...this.state.room };
+      delete next.thumbnail;
+      this.commit(next);
+      await this.saveNow();
+    } else {
+      const r = await roomsRepo.get(id);
+      if (!r?.thumbnail) return;
+      delete r.thumbnail;
+      await roomsRepo.put(r);
+      await this.refreshRooms();
+    }
   }
 
   // ------------------------------------------------------------------ lab test room

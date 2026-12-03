@@ -1,34 +1,48 @@
-/** Room list (multiple rooms, each fully independent in IndexedDB). */
-import { useEffect, useRef, useState } from 'preact/hooks';
+/**
+ * MY WORLD: the private album of rooms. Covers are the main visual; one tap enters a room.
+ * Filters: all, favourites, recently used, user categories, uncategorised, archived.
+ * Management lives in the room sheet (…), creation in the new room sheet.
+ */
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useDismiss, useStudio } from './hooks';
-import { Icon, IconButton } from './components/controls';
-import { dialogs, toast } from './components/overlays';
+import { Icon, IconButton, Segmented } from './components/controls';
+import { dialogs } from './components/overlays';
 import { assetUrl } from '../data/assets';
-import { kvGet, worldName } from '../data/db';
-import { BackupButton } from './WorldBackup';
-import { roomsRepo, type RoomMeta } from '../data/repo';
-import { parseRoomJson } from '../model/validate';
-import { downloadBlob, safeFileName } from '../render/photo';
-import { ENGINE } from '../engine/config';
+import { kvGet, kvSet, worldName } from '../data/db';
+import { roomCategories, type RoomCategory } from '../data/roomCategories';
+import type { RoomMeta } from '../data/repo';
 import * as I from './icons';
-import { christmasRoom } from '../content/rooms/seed';
-import { snowviewRoom } from '../content/rooms/snowview';
-import { sheepNewYearRoom } from '../content/rooms/sheepNewYear';
+import { BackupButton } from './WorldBackup';
+import { RoomSheet } from './world/RoomSheet';
+import { NewRoomSheet } from './world/NewRoomSheet';
+import { CategoryEditor } from './world/CategoryEditor';
+import { SizeGlyph, categoryIcon } from './world/common';
 
-const SIZES: Array<[number, number]> = [[6, 6], [8, 8], [10, 8], [12, 12]];
+type Filter = 'all' | 'fav' | 'recent' | 'none' | 'archived' | `cat:${string}`;
+type Sort = 'updated' | 'created' | 'name';
+const RECENT_LIMIT = 12;
 
 export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverTick: number }) {
   const [s, studio] = useStudio();
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const [menu, setMenu] = useState<string | null>(null);
+  const [categories, setCategories] = useState<RoomCategory[]>([]);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useState<Sort>('updated');
+  const [query, setQuery] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const createRef = useRef<HTMLDivElement>(null);
-  useDismiss(creating, createRef, () => setCreating(false));
+  const [editingCats, setEditingCats] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortRef = useRef<HTMLDivElement>(null);
+  useDismiss(sortOpen, sortRef, () => setSortOpen(false));
 
+  const loadCategories = async () => setCategories(await roomCategories.list());
   useEffect(() => {
     void studio.refreshRooms();
+    void loadCategories();
+    void kvGet<Sort>('worldSort', 'updated').then((v) => setSort(['updated', 'created', 'name'].includes(v) ? v : 'updated'));
   }, []);
+  const changeSort = (v: Sort) => { setSort(v); setSortOpen(false); void kvSet('worldSort', v); };
 
   useEffect(() => {
     let alive = true;
@@ -43,163 +57,188 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
     return () => { alive = false; };
   }, [s.rooms, coverTick]);
 
+  const busy = creating || editingCats || !!sheet || sortOpen;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !dialogs.isOpen() && !creating && !menu) onClose();
+      if (e.key !== 'Escape' || dialogs.isOpen() || busy) return;
+      if (query !== null) setQuery(null);
+      else onClose();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [creating, menu]);
+  }, [busy, query]);
+
+  const catIds = useMemo(() => new Set(categories.map((c) => c.id)), [categories]);
+  const live = s.rooms.filter((r) => !r.archived);
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const r of live) if (r.categoryId && catIds.has(r.categoryId)) c[r.categoryId] = (c[r.categoryId] ?? 0) + 1;
+    return c;
+  }, [s.rooms, catIds]);
+
+  const shown = useMemo(() => {
+    let list: RoomMeta[];
+    if (filter === 'archived') list = s.rooms.filter((r) => r.archived);
+    else if (filter === 'fav') list = live.filter((r) => r.favorite);
+    else if (filter === 'recent') list = live.filter((r) => r.lastOpenedAt).sort((a, b) => b.lastOpenedAt! - a.lastOpenedAt!).slice(0, RECENT_LIMIT);
+    else if (filter === 'none') list = live.filter((r) => !r.categoryId || !catIds.has(r.categoryId));
+    else if (filter.startsWith('cat:')) list = live.filter((r) => r.categoryId === filter.slice(4));
+    else list = live;
+    const q = query?.trim().toLowerCase();
+    if (q) list = list.filter((r) => r.name.toLowerCase().includes(q) || r.tags.some((t) => t.toLowerCase().includes(q)));
+    if (filter === 'recent') return list;
+    const by = sort === 'name' ? (a: RoomMeta, b: RoomMeta) => a.name.localeCompare(b.name, 'zh-Hant')
+      : sort === 'created' ? (a: RoomMeta, b: RoomMeta) => b.createdAt - a.createdAt
+        : (a: RoomMeta, b: RoomMeta) => b.updatedAt - a.updatedAt;
+    return [...list].sort(by);
+  }, [s.rooms, filter, sort, query, catIds]);
 
   const open = async (id: string) => {
     await studio.openRoom(id);
     onClose();
   };
-
-  const create = async (w: number, d: number) => {
-    setCreating(false);
-    await studio.createRoom('新房間', w, d);
+  const retakeCover = async (id: string) => {
+    setSheet(null);
+    await studio.openRoom(id);
     onClose();
+    studio.setPhoto(true);
   };
-
-  const importFile = async (file: File) => {
-    try {
-      if (file.size > 20 * 1024 * 1024) throw new Error('too large');
-      const room = parseRoomJson(await file.text());
-      const fresh = await studio.importRoom(room);
-      toast(`已匯入「${fresh.name}」`);
-    } catch (e) {
-      console.warn(e);
-      toast('無法讀取這個檔案');
-    }
-  };
+  const sheetMeta = sheet ? s.rooms.find((r) => r.id === sheet) : undefined;
+  const archivedCount = s.rooms.length - live.length;
 
   return (
     <div class="world" role="dialog" aria-modal="true" aria-label="我的房間們">
       <div class="world-head">
-        <IconButton icon={I.mdiArrowLeft} label="返回" onClick={onClose} />
+        <IconButton icon={I.mdiArrowLeft} label="返回房間" onClick={onClose} />
         {worldName() && <span class="world-badge" data-tip="測試世界"><Icon path={I.mdiTestTube} size={18} />{worldName()}</span>}
         <div class="grow" />
-        <BackupButton />
-        <IconButton icon={I.mdiFileImportOutline} label="匯入房間 (JSON)" onClick={() => fileRef.current?.click()} />
-        <div class="pop-anchor" ref={createRef}>
-          <IconButton icon={I.mdiHomePlusOutline} label="新房間" tone="accent" active={creating} onClick={() => setCreating(!creating)} />
-          {creating && (
-            <div class="popover pop-right size-pop">
-              {SIZES.map(([w, d]) => (
-                <button type="button" class="size-chip" onClick={() => void create(w, d)} aria-label={`${w} x ${d}`}>
-                  <SizeGlyph w={w} d={d} />
-                  <span>{w}×{d}</span>
-                </button>
-              ))}
-              <button type="button" class="size-chip" aria-label="建立聖誕小屋" onClick={() => void (async () => {
-                setCreating(false);
-                const room = await studio.importRoom(christmasRoom());
-                await studio.openRoom(room.id);
-                onClose();
-              })()}><Icon path={I.mdiPineTree} size={26} /><span>聖誕小屋</span></button>
-              <button type="button" class="size-chip" aria-label="建立雪見溫泉旅館" onClick={() => void (async () => {
-                setCreating(false);
-                const room = await studio.importRoom(snowviewRoom());
-                await studio.openRoom(room.id);
-                onClose();
-              })()}><SizeGlyph w={9} d={8} /><span>雪見溫泉旅館</span></button>
-              <button type="button" class="size-chip" aria-label="建立綿羊迎春小町" onClick={() => void (async () => {
-                setCreating(false);
-                const room = await studio.importRoom(sheepNewYearRoom());
-                await studio.openRoom(room.id);
-                onClose();
-              })()}><SizeGlyph w={10} d={8} /><span>綿羊迎春小町</span></button>
+        <IconButton icon={I.mdiMagnify} label="搜尋房間" active={query !== null} onClick={() => setQuery(query === null ? '' : null)} />
+        <div class="pop-anchor" ref={sortRef}>
+          <IconButton icon={I.mdiSort} label="排序" active={sortOpen} onClick={() => setSortOpen(!sortOpen)} />
+          {sortOpen && (
+            <div class="popover pop-right sort-pop">
+              <Segmented label="排序" value={sort} onChange={changeSort} options={[
+                { value: 'updated', icon: I.mdiClockOutline, label: '最後修改' },
+                { value: 'created', icon: I.mdiCalendarOutline, label: '建立日期' },
+                { value: 'name', text: 'あ', label: '名稱' },
+              ]} />
             </div>
           )}
         </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(e) => {
-            const f = (e.target as HTMLInputElement).files?.[0];
-            (e.target as HTMLInputElement).value = '';
-            if (f) void importFile(f);
-          }}
-        />
+        <BackupButton />
+        <IconButton icon={I.mdiHomePlusOutline} label="新房間" tone="accent" onClick={() => setCreating(true)} />
       </div>
+
+      <div class="world-filters">
+        {query !== null ? (
+          <div class="search-box">
+            <Icon path={I.mdiMagnify} size={20} />
+            <input class="text-input" autoFocus value={query} placeholder="房間名稱或標籤" aria-label="搜尋房間"
+              onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
+            <IconButton icon={I.mdiClose} label="清除搜尋" size="sm" tone="ghost" onClick={() => setQuery(null)} />
+          </div>
+        ) : (
+          <div class="world-tabs" role="tablist">
+            <FilterTab on={filter === 'all'} onClick={() => setFilter('all')} icon={I.mdiViewGridOutline} label="全部房間" count={live.length} />
+            <FilterTab on={filter === 'fav'} onClick={() => setFilter('fav')} icon={I.mdiHeartOutline} label="最愛" />
+            <FilterTab on={filter === 'recent'} onClick={() => setFilter('recent')} icon={I.mdiHistory} label="最近使用" />
+            <span class="tab-sep" />
+            {categories.map((c) => (
+              <FilterTab key={c.id} on={filter === `cat:${c.id}`} onClick={() => setFilter(`cat:${c.id}`)} icon={categoryIcon(c)} label={c.name} text={c.name} count={counts[c.id]} />
+            ))}
+            <FilterTab on={filter === 'none'} onClick={() => setFilter('none')} icon={I.mdiShapeOutline} label="未分類" text="未分類" />
+            <IconButton icon={I.mdiPencilOutline} label="編輯分類" size="sm" tone="ghost" onClick={() => setEditingCats(true)} />
+            {archivedCount > 0 && (
+              <FilterTab on={filter === 'archived'} onClick={() => setFilter('archived')} icon={I.mdiArchiveOutline} label="封存" count={archivedCount} />
+            )}
+          </div>
+        )}
+      </div>
+
       <div class="world-grid">
-        {s.rooms.map((r) => (
+        {shown.map((r) => (
           <RoomCard
             key={r.id}
             meta={r}
             thumb={thumbs[r.id]}
             current={r.id === s.room.id}
-            menuOpen={menu === r.id}
-            setMenu={(v) => setMenu(v ? r.id : null)}
+            category={categories.find((c) => c.id === r.categoryId)}
             onOpen={() => void open(r.id)}
+            onMore={() => setSheet(r.id)}
+            onFavorite={() => void studio.updateRoomMeta(r.id, { favorite: !r.favorite })}
           />
         ))}
+        {!shown.length && (
+          <div class="world-empty" aria-label="沒有房間">
+            <Icon path={filter === 'fav' ? I.mdiHeartOutline : filter === 'archived' ? I.mdiArchiveOutline : I.mdiHomeOutline} size={48} />
+          </div>
+        )}
       </div>
+
+      {sheetMeta && (
+        <RoomSheet
+          meta={sheetMeta}
+          thumb={thumbs[sheetMeta.id]}
+          categories={categories}
+          onClose={() => setSheet(null)}
+          onEnter={() => { setSheet(null); void open(sheetMeta.id); }}
+          onRetakeCover={() => void retakeCover(sheetMeta.id)}
+        />
+      )}
+      {creating && (
+        <NewRoomSheet
+          categories={categories}
+          defaultCategory={filter.startsWith('cat:') ? filter.slice(4) : undefined}
+          onClose={() => setCreating(false)}
+          onCreated={(room, enter) => {
+            setCreating(false);
+            if (enter && room.id === studio.state.room.id) onClose();
+            else if (enter) void open(room.id);
+          }}
+        />
+      )}
+      {editingCats && (
+        <CategoryEditor categories={categories} counts={counts} onChange={loadCategories} onClose={() => setEditingCats(false)} />
+      )}
     </div>
   );
 }
 
-function SizeGlyph({ w, d }: { w: number; d: number }) {
-  const k = 26 / ENGINE.maxRoomSize * 2;
-  const a = w * k, b = d * k;
-  const pts = `${b} 0 ${a + b} ${a / 2} ${a} ${(a + b) / 2} 0 ${b / 2}`;
-  // simple iso diamond, proportional to the room size
+function FilterTab({ on, onClick, icon, label, text, count }: { on: boolean; onClick: () => void; icon: string; label: string; text?: string; count?: number }) {
   return (
-    <svg width={a + b + 2} height={(a + b) / 2 + 2} viewBox={`-1 -1 ${a + b + 2} ${(a + b) / 2 + 2}`} aria-hidden="true">
-      <polygon points={pts} fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
-    </svg>
+    <button type="button" role="tab" aria-selected={on} class={`world-tab ${on ? 'is-on' : ''} ${text ? 'has-text' : ''}`} onClick={onClick}
+      aria-label={label} data-tip={text ? undefined : label}>
+      <Icon path={icon} size={20} />
+      {text && <span>{text}</span>}
+      {count ? <span class="tab-count">{count}</span> : null}
+    </button>
   );
 }
 
-function RoomCard({ meta, thumb, current, menuOpen, setMenu, onOpen }: { meta: RoomMeta; thumb?: string; current: boolean; menuOpen: boolean; setMenu: (v: boolean) => void; onOpen: () => void }) {
-  const [, studio] = useStudio();
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(menuOpen, ref, () => setMenu(false));
-
-  const rename = async () => {
-    setMenu(false);
-    const name = await dialogs.prompt({ value: meta.name, ok: '好' });
-    if (name) await studio.renameRoom(meta.id, name);
-  };
-  const duplicate = async () => {
-    setMenu(false);
-    await studio.duplicateRoom(meta.id);
-  };
-  const exportJson = async () => {
-    setMenu(false);
-    if (current) await studio.saveNow();
-    const room = await roomsRepo.get(meta.id);
-    if (!room) return;
-    const blob = new Blob([JSON.stringify({ kind: 'pocket-rooms/room', schemaVersion: room.schemaVersion, room }, null, 1)], { type: 'application/json' });
-    downloadBlob(blob, `${safeFileName(room.name)}.json`);
-  };
-  const remove = async () => {
-    setMenu(false);
-    const ok = await dialogs.confirm({ message: `刪除「${meta.name}」？刪除後無法復原。`, ok: '刪除', danger: true });
-    if (ok) await studio.deleteRoom(meta.id);
-  };
-
+function RoomCard({ meta, thumb, current, category, onOpen, onMore, onFavorite }: {
+  meta: RoomMeta; thumb?: string; current: boolean; category?: RoomCategory;
+  onOpen: () => void; onMore: () => void; onFavorite: () => void;
+}) {
   return (
-    <div class={`room-card ${current ? 'is-current' : ''}`}>
-      <button type="button" class="room-card-main" onClick={onOpen} aria-label={meta.name}>
+    <div class={`room-card ${current ? 'is-current' : ''} ${meta.archived ? 'is-archived' : ''}`}>
+      <button type="button" class="room-card-main" onClick={onOpen} aria-label={`進入 ${meta.name}`}>
         <div class="room-thumb">
-          {thumb ? <img src={thumb} alt="" draggable={false} /> : <SizeGlyph w={meta.size.w} d={meta.size.d} />}
+          {thumb ? <img src={thumb} alt="" draggable={false} loading="lazy" /> : <SizeGlyph w={meta.size.w} d={meta.size.d} />}
         </div>
         <div class="room-card-name">{meta.name}</div>
+        <div class="room-card-meta">
+          {category && <span class="meta-cat" data-tip={category.name}><Icon path={categoryIcon(category)} size={14} /></span>}
+          <span>{meta.size.w}×{meta.size.d}</span>
+          <span class="meta-count"><Icon path={I.mdiSofaOutline} size={14} />{meta.count}</span>
+          {meta.snapshots > 0 && <span class="meta-count" data-tip="快照"><Icon path={I.mdiBackupRestore} size={14} />{meta.snapshots}</span>}
+          {meta.tags.slice(0, 2).map((t) => <span class="meta-tag" key={t}>{t}</span>)}
+        </div>
       </button>
-      <div class="room-card-menu" ref={ref}>
-        <IconButton icon={I.mdiDotsHorizontal} label="更多" size="sm" tone="ghost" active={menuOpen} onClick={() => setMenu(!menuOpen)} />
-        {menuOpen && (
-          <div class="popover pop-right card-pop">
-            <IconButton icon={I.mdiRenameOutline} label="重新命名" onClick={() => void rename()} />
-            <IconButton icon={I.mdiContentCopy} label="複製房間" onClick={() => void duplicate()} />
-            <IconButton icon={I.mdiFileExportOutline} label="匯出 JSON" onClick={() => void exportJson()} />
-            <IconButton icon={I.mdiDeleteOutline} label="刪除" tone="danger" onClick={() => void remove()} />
-          </div>
-        )}
+      <button type="button" class={`room-fav ${meta.favorite ? 'is-on' : ''}`} aria-pressed={meta.favorite} aria-label={meta.favorite ? '取消最愛' : '設為最愛'} onClick={onFavorite}>
+        <Icon path={meta.favorite ? I.mdiHeart : I.mdiHeartOutline} size={20} />
+      </button>
+      <div class="room-card-menu">
+        <IconButton icon={I.mdiDotsHorizontal} label="房間資訊與管理" size="sm" tone="ghost" onClick={onMore} />
       </div>
       {current && <span class="current-pip" aria-hidden="true"><Icon path={I.mdiPencil} size={14} /></span>}
     </div>

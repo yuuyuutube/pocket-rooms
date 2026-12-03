@@ -16,15 +16,14 @@ import { MaterialPreview, MaterialThumb } from './LabMaterial';
 import { ExportButton, ImportButton } from './LabImport';
 import { impactProblems, migrateRoom, roomImpact, structuralChanges, type RoomImpact } from './editSafety';
 
-/** Every saved room, with the open room taken from memory (it may be newer than the save). */
+/**
+ * Every saved room and room snapshot, with the open room taken from memory (it may be newer
+ * than the save). Snapshots are included so restoring one never brings back broken furniture.
+ */
 async function allRooms(studio: Studio): Promise<RoomData[]> {
   const cur = studio.state.sandbox ? undefined : studio.state.room;
   const out: RoomData[] = cur ? [cur] : [];
-  for (const m of await roomsRepo.list()) {
-    if (m.id === cur?.id) continue;
-    const r = await roomsRepo.get(m.id);
-    if (r) out.push(r);
-  }
+  for (const r of await roomsRepo.allRecords()) if (r.id !== cur?.id) out.push(r);
   return out;
 }
 
