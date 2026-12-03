@@ -1,6 +1,7 @@
 /** Original New Year forms. Helpers describe geometry, never borrow another collection's models. */
 import { circ3, curvedFront, ellipsoid, hexa, ngon, prism, type Decal, type P2, type P3, type PolyPrim, type Prim } from '../../../art/iso3d';
 import { lighten } from '../../../art/color';
+import { splitSurface } from '../../../art/surfaceOrder';
 
 export const SERIES = 'sheep-new-year';
 export const C = { wool:'#fff1d8', face:'#e9c8a2', red:'#cb594d', peach:'#e6ab83', pine:'#527d66', mint:'#a3b99a', gold:'#d6b164', wood:'#d0a16c', dark:'#715549', ink:'#4e5059', paper:'#fff7e6' };
@@ -37,7 +38,20 @@ export function sheepHead(c:P3,size:number,wool=C.wool):Prim[]{
   const r:P3=[size*.78,size*.65,size],face=ellipsoid(c,r,C.face);
   for(const side of [-1,1])face.decals.push(...curvedFront(c,r,c[0]+side*size*.28,c[2]+size*.05,size*.045,size*.065,C.ink));
   face.decals.push(...curvedFront(c,r,c[0],c[2]-size*.28,size*.075,size*.043,'#ad7c72'));
-  const parts:Prim[]=[face];
+  // Paint the entire upper skull as wool, including the space under the tufts.
+  // Split the actual skin geometry too: no overlapping coplanar paint or exposed
+  // skin wedges can appear between the crown and bangs in another direction.
+  const skin:PolyPrim={...face,verts:[],faces:[]};
+  const cap:PolyPrim={...face,verts:[],faces:[],color:wool,decals:[]};
+  for(const indices of face.faces){
+    const cut=splitSurface({points:indices.map(i=>face.verts[i]),fill:C.face},[0,0,1],c[2]+size*.24);
+    for(const [target,fragment] of [[skin,cut.back],[cap,cut.front]] as const){
+      if(!fragment)continue;
+      const start=target.verts.length;target.verts.push(...fragment.points);
+      target.faces.push(fragment.points.map((_,i)=>start+i));
+    }
+  }
+  const parts:Prim[]=[skin,cap];
   for(const side of [-1,1])parts.push(ellipsoid([c[0]+side*size*.85,c[1],c[2]+size*.25],[size*.4,size*.19,size*.15],C.face));
   for(const [x,y,z,radius] of [[-.5,-.1,.7,.42],[0,-.2,.89,.46],[.5,-.1,.7,.42]])parts.push(ellipsoid([c[0]+x*size,c[1]+y*size,c[2]+z*size],[radius*size,radius*size*.8,radius*size*.7],wool));
   // Connected bangs cover the forehead, rather than sitting only behind the skull.
