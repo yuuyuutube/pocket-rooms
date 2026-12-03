@@ -13,7 +13,10 @@ export const kagamiMochi=builtIn({
     for(const y of [-.29,.22])parts.push(box(-.29,y,.23,.29,y+.07,.29,C.wood));
     for(const x of [-.29,.22])parts.push(box(x,-.22,.23,x+.07,.22,.29,C.wood));
     parts.push(rbox(-.46,-.46,.28,.46,.46,.34,.025,C.wood),box(-.4,-.41,.34,.4,.41,.355,C.paper),
-      prismY([[-.21,.355],[.21,.355],[.21,.18],[0,.12],[-.21,.18]],.4,.414,accent),
+      // One continuous red ribbon lies above the white sheet, then folds over
+      // the outer tray edge. Its hanging face is outside the wood, never inside it.
+      box(-.21,-.05,.355,.21,.481,.362,accent),
+      prismY([[-.21,.362],[.21,.362],[.21,.18],[0,.12],[-.21,.18]],.47,.481,accent),
       ellipsoid([0,0,.47],[.35,.33,.125],C.paper),ellipsoid([0,0,.65],[.26,.25,.115],C.paper),
       ellipsoid([0,0,.845],[.115,.11,.105],'#e5a34e'),leaf([.015,0,.93],[.12,.03,.02],[0,1,0],1,.043,C.pine));
     return parts;

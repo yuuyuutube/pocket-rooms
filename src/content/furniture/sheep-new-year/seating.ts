@@ -10,12 +10,14 @@ export const sheepBench=builtIn({
   model:p=>{
     const wool=p.wool??C.wool,accent=p.accent??C.red,parts:Prim[]=[];
     for(const x of [-.43,.83])for(const y of [-.33,.33])parts.push(rbox(x-.08,y-.08,0,x+.08,y+.08,.14,.025,C.ink),beam([x,y,.12],[x,y,.41],.064,C.face));
-    parts.push(ellipsoid([.2,0,.43],[.93,.5,.25],wool));
-    for(const [x,y] of [[-.49,-.27],[.1,-.34],[.7,-.28],[-.49,.28],[.16,.35],[.75,.29]])parts.push(ellipsoid([x,y,.48],[.31,.21,.18],wool));
-    parts.push(rbox(-.56,-.33,.56,.9,.33,.64,.18,lighten(wool,.03),{layer:1}),
-      ellipsoid([- .77,0,.7],[.24,.25,.33],wool),...sheepHead([-1, .02,.94],.29,wool),
+    parts.push(ellipsoid([.2,0,.4],[.93,.5,.2],wool));
+    for(const [x,y] of [[-.49,-.27],[.1,-.34],[.7,-.28],[-.49,.28],[.16,.35],[.75,.29]])parts.push(ellipsoid([x,y,.44],[.31,.21,.15],wool));
+    // A short shoulder sits behind the face. Sort the seat, head and shoulder
+    // together, so no fixed paint layer can incorrectly cover the head joint.
+    parts.push(rbox(-.56,-.33,.56,.9,.33,.64,.18,lighten(wool,.03)),
+      ellipsoid([-.73,-.1,.57],[.25,.2,.21],wool),...sheepHead([-.94,.055,.81],.29,wool),
       ellipsoid([1.18,0,.58],[.16,.14,.18],wool),
-      ellipsoid([-.78,.21,.7],[.13,.04,.06],accent),ellipsoid([-.78,.24,.62],[.04,.035,.05],C.gold));
+      ellipsoid([-.73,.09,.59],[.13,.04,.06],accent),ellipsoid([-.73,.12,.52],[.04,.035,.05],C.gold));
     return parts;
   }
 });

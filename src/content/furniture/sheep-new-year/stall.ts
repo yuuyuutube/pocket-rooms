@@ -1,4 +1,4 @@
-import { box, ellipsoid, hexa, ngon, prism, prismX, rbox, type Prim } from '../../../art/iso3d';
+import { box, ellipsoid, hexa, ngon, prism, prismX, prismY, rbox, type P2, type Prim } from '../../../art/iso3d';
 import { lighten } from '../../../art/color';
 import { builtIn,surface } from '../../define';
 import { C,SERIES,variants,beam,sheepCrest,vapour,disc } from './common';
@@ -33,7 +33,15 @@ export const sweetCart=builtIn({
       const x0=-1.32+stripe*.33,x1=x0+.33,y0=-.73+j*.146,y1=y0+.146;
       const z=(y:number)=>1.91+.25*Math.sqrt(Math.max(0,1-(y/.78)**2));
       parts.push(hexa([[x0,y0,z(y0)],[x1,y0,z(y0)],[x1,y1,z(y1)],[x0,y1,z(y1)],[x0,y0,z(y0)+.035],[x1,y0,z(y0)+.035],[x1,y1,z(y1)+.035],[x0,y1,z(y1)+.035]],stripe%2?wool:accent));
-      if(j===9)parts.push(ellipsoid([(x0+x1)/2,y1,1.9],[.164,.04,.085],stripe%2?wool:accent));
+    }
+    // Each valance is a hanging cloth panel: flat top embedded in the roof,
+    // straight shoulders and a semicircular lower edge. Both eaves are finished.
+    const eave=1.91+.25*Math.sqrt(1-(.73/.78)**2);
+    for(let stripe=0;stripe<8;stripe++){
+      const x0=-1.32+stripe*.33,x1=x0+.33,cx=(x0+x1)/2,shoulder=eave-.045;
+      const hem:P2[]=[[x0,eave+.03],[x1,eave+.03],[x1,shoulder]];
+      for(let i=1;i<=12;i++){const a=i/12*Math.PI;hem.push([cx+Math.cos(a)*.165,shoulder-Math.sin(a)*.165]);}
+      for(const [y0,y1] of [[.715,.75],[-.75,-.715]])parts.push(prismY(hem,y0,y1,stripe%2?wool:accent));
     }
     const badge=rbox(-.26,.6,1.94,.26,.66,2.39,.14,accent,{decals:sheepCrest(0,.662,2.16,.22)});parts.push(badge);
     // A small serving tea is part of this sculpted stall, with restrained steam.

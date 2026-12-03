@@ -40,6 +40,9 @@ export function sheepHead(c:P3,size:number,wool=C.wool):Prim[]{
   const parts:Prim[]=[face];
   for(const side of [-1,1])parts.push(ellipsoid([c[0]+side*size*.85,c[1],c[2]+size*.25],[size*.4,size*.19,size*.15],C.face));
   for(const [x,y,z,radius] of [[-.5,-.1,.7,.42],[0,-.2,.89,.46],[.5,-.1,.7,.42]])parts.push(ellipsoid([c[0]+x*size,c[1]+y*size,c[2]+z*size],[radius*size,radius*size*.8,radius*size*.7],wool));
+  // Connected bangs cover the forehead, rather than sitting only behind the skull.
+  // Their lower edge stays above the eyes in every real rotated view.
+  for(const [x,y,z,rx] of [[-.4,.4,.57,.35],[0,.43,.63,.38],[.4,.4,.57,.35]])parts.push(ellipsoid([c[0]+x*size,c[1]+y*size,c[2]+z*size],[rx*size,.31*size,.32*size],wool));
   return parts;
 }
 
