@@ -29,6 +29,7 @@ import { materialFromUpload } from './LabMaterial';
 import { draftsRepo } from '../data/repo';
 import { moveRect, updateSurface } from './spatial';
 import { RotationCompare } from './RotationCompare';
+import { BriefView } from './BriefView';
 import type { LocalRect } from '../model/types';
 
 type Filter = 'all' | 'draft' | 'published' | 'archived';
@@ -52,6 +53,7 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
   const [tests, setTests] = useState<PreviewOptions['tests']>([]);
   const [activeSurface, setActiveSurface] = useState<string | undefined>();
   const [activeVolume, setActiveVolume] = useState(0);
+  const [briefOpen, setBriefOpen] = useState(false);
   const workRef = useRef(work);
   workRef.current = work;
 
@@ -313,6 +315,7 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
           </button>
         )}
         <span class="grow" />
+        <IconButton icon={I.mdiRobotOutline} label="AI 委託單" onClick={() => setBriefOpen(true)} />
         {work && (
           <>
             <IconButton icon={I.mdiContentSaveOutline} label="儲存草稿 (Ctrl+S)" onClick={saveNow} disabled={work.saved && work.isDraft} />
@@ -448,6 +451,7 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
         </aside>
       )}
       {dragOver && <div class="lab-drop"><Icon path={I.mdiImagePlus} size={64} /></div>}
+      {briefOpen && <BriefView studio={studio} def={def} onClose={() => setBriefOpen(false)} />}
     </div>
   );
 }

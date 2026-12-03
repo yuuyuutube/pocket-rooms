@@ -1,5 +1,13 @@
 # 開發紀錄
 
+## 2026-12-03｜STAGE 3.4 AI 委託單
+
+- `lab/brief.ts`（純函式）：委託單資料、從家具帶入、各方向畫布與錨點（共用 `referenceImage` 模板）、結構化家具 JSON 範本、交付檔案清單、圖片生成 AI Prompt（英文）、AI Coding Agent Prompt（繁中）、Markdown。
+- `lab/zip.ts`：無相依的 ZIP 寫入（store + CRC32 + UTF-8 檔名）與讀取（store / deflate，經由 `DecompressionStream`），含檔案數與解壓大小上限；3.5 匯入共用。
+- `lab/BriefView.tsx`：工坊上的全螢幕委託單（表單、輸出切換、複製、說明圖 / 透明模板 / 風格參考板 PNG、Markdown / JSON / ZIP 下載）；手機改為上下排列。
+- 結構化家具檔格式定名為 `kind: "pocket-rooms/furniture"`，寫入 FURNITURE_PACK_FORMAT §0。
+- 驗證：9 項新測試（畫布與模板一致、五種擺放的 JSON 範本可通過驗證器、交付檔案、Prompt 數值與原創聲明、帶入、CRC32、ZIP 往返、deflate、損毀檔），共 110 項；瀏覽器實測帶入家具、參考板、ZIP 內容（模板 PNG 尺寸與 JSON 一致）、手機版面。
+
 ## 2026-12-03｜STAGE 3.3 地板與壁紙工坊
 
 - `lab/materialOps.ts`（純函式）：菱形地磚反投影成平面、菱形判斷、接縫 / 透明檢查、鏡射無縫、代表色。

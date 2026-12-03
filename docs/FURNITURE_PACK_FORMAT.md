@@ -2,6 +2,37 @@
 
 > 狀態：**規格已定，尚未實作**（STAGE 3 家具工坊 / STAGE 4 備份還原）。目前已實作的只有單一房間 JSON 匯出 / 匯入（見 FURNITURE_SCHEMA.md）。資料結構（定義、素材 Blob、系列分開儲存，所有紀錄都有 id 與 schemaVersion）已為此預留。
 
+## 0. 結構化家具檔（STAGE 3，已實作輸出；匯入於 STAGE 3.5）
+
+AI 委託單產生、外部 AI Agent 交付、工坊單件匯出共用的格式。一個 `furniture.json` 加上圖片，可以是資料夾內的多個檔案或一個 ZIP。
+
+```json
+{
+  "kind": "pocket-rooms/furniture",
+  "formatVersion": 1,
+  "collections": [{ "id": "little-workshop", "name": "小小家具工房", "color": "#f4a7b9" }],
+  "furniture": [
+    {
+      "id": "little-workshop.display-shelf",
+      "schemaVersion": 2,
+      "name": "雙層展示架",
+      "category": "storage",
+      "collectionId": "little-workshop",
+      "art": { "kind": "image", "views": {
+        "0": { "file": "images/display-shelf-r0.png", "anchor": { "x": 300, "y": 268 }, "scale": 0.5 },
+        "1": { "file": "images/display-shelf-r1.png", "anchor": { "x": 300, "y": 268 }, "scale": 0.5 }
+      } },
+      "footprint": { "w": 1, "d": 0.5 }, "height": 1.5, "availableRotations": [0, 1],
+      "...": "其餘欄位同 FURNITURE_SCHEMA.md"
+    }
+  ]
+}
+```
+
+- `views[r].file`：相對於 `furniture.json` 的圖片路徑（PNG / WebP / JPEG）；匯入時讀入並換成 `assetId`。變體的 `variants[i].views` 相同。
+- 其他欄位與驗證規則完全沿用 FURNITURE_SCHEMA.md（`checkFurnitureDefinition`）。
+- `anchor` / `scale` 直接使用委託單或 `docs/reference/` 繪製模板的數字（2x 美術，scale 0.5）。
+
 ## 1. 家具素材包 `.pocketpack`（ZIP）
 
 ```
