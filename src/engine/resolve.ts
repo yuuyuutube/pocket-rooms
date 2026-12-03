@@ -154,7 +154,8 @@ export function resolveRoom(room: RoomData, catalog: Catalog): ResolvedMap {
 
 export function resolvedSurfaces(r: ResolvedInstance): ResolvedSurface[] {
   const { w, d } = r.def.footprint;
-  return r.def.surfaces.map((s) => {
+  // disabled surfaces accept nothing new; items already standing there still resolve (surfaceById)
+  return r.def.surfaces.filter((s) => s.enabled !== false).map((s) => {
     const rr = rotateLocalRect(s.rect, w, d, r.absRot);
     return {
       owner: r,

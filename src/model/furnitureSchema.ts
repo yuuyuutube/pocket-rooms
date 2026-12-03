@@ -303,7 +303,14 @@ export function checkFurnitureDefinition(raw: unknown, opts: DefinitionOptions =
     if (s.kind !== undefined && s.kind !== 'ground' && s.kind !== 'items') c.err(`${p}.kind`, '只能是 items 或 ground');
     const accepts = strList(c, s.accepts, `${p}.accepts`);
     if (kind === 'items' && !accepts.length) c.warn(`${p}.accepts`, '沒有可接受的 stackTags，這個承載面放不了任何東西');
-    if (r) surfaces.push({ id: s.id, ...(kind === 'ground' ? { kind } : {}), rect: r, z: clean(s.z), accepts });
+    if (s.name !== undefined && (typeof s.name !== 'string' || s.name.length > 30)) c.err(`${p}.name`, '名稱最多 30 字');
+    if (s.enabled !== undefined && typeof s.enabled !== 'boolean') c.err(`${p}.enabled`, '只能是 true 或 false');
+    if (r) {
+      surfaces.push({
+        id: s.id, ...(typeof s.name === 'string' && s.name ? { name: s.name.slice(0, 30) } : {}), ...(kind === 'ground' ? { kind } : {}),
+        rect: r, z: clean(s.z), accepts, ...(s.enabled === false ? { enabled: false } : {}),
+      });
+    }
   });
   if (surfaces.length > LIMITS.maxSurfaces) c.err('surfaces', `最多 ${LIMITS.maxSurfaces} 個承載面`);
 

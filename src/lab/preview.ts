@@ -4,8 +4,8 @@
  * exactly as they will in ROOM STUDIO.
  */
 import { ENGINE } from '../engine/config';
-import { gridToScreen, type Vec2 } from '../engine/iso';
-import { rotateLocalRect, rotatedSize, localCollisionBoxes, isSpatial } from '../engine/geometry';
+import { gridToScreen, screenToGrid, type Vec2 } from '../engine/iso';
+import { rotateLocalRect, rotatedSize, localCollisionBoxes, isSpatial, unrotateLocalPoint } from '../engine/geometry';
 import { renderModel } from '../art/models';
 import { proceduralArt, resolveImageView } from '../art/furnitureArt';
 import { assetUrl } from '../data/assets';
@@ -46,6 +46,10 @@ export interface PreviewOptions {
   activeSurface?: string;
   /** Building height platform shown under spatial items. */
   elevation: number;
+  /** Highlighted collision volume (index into the editable list). */
+  activeVolume?: number;
+  /** false: no image handles (small side-by-side previews). */
+  handles?: boolean;
 }
 
 interface Sprite { img: CanvasImageSource; w: number; h: number; ax: number; ay: number; flip: boolean }
@@ -60,14 +64,14 @@ function load(src: string): HTMLImageElement | undefined {
   if (!imgCache.has(src)) {
     imgCache.set(src, new Promise((ok, fail) => {
       const i = new Image();
-      i.onload = () => { loaded.set(src, i); ok(i); onLoad(); };
+      i.onload = () => { loaded.set(src, i); ok(i); for (const f of onLoad) f(); };
       i.onerror = () => fail(new Error('preview image'));
       i.src = src;
     }));
   }
   return undefined;
 }
-let onLoad = () => {};
+const onLoad = new Set<() => void>();
 
 const svgSrc = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 
@@ -83,10 +87,13 @@ export class LabPreview {
   itemRect?: { x: number; y: number; w: number; h: number };
   anchorWorld: Vec2 = { x: 0, y: 0 };
   private raf = 0;
+  private wake = () => this.request();
+  /** Test objects as drawn (world px rects) for hit tests. */
+  private testRects: Array<{ i: number; x: number; y: number; w: number; h: number }> = [];
 
   constructor(public canvas: HTMLCanvasElement, private catalog: FurnitureCatalog) {
     this.ctx = canvas.getContext('2d')!;
-    onLoad = () => this.request();
+    onLoad.add(this.wake);
   }
 
   set(opts: PreviewOptions) {
@@ -101,7 +108,7 @@ export class LabPreview {
 
   dispose() {
     cancelAnimationFrame(this.raf);
-    onLoad = () => {};
+    onLoad.delete(this.wake);
     this.backdrop = undefined;
   }
 
@@ -140,7 +147,7 @@ export class LabPreview {
     return { x0, y0, z0, s, r, cx: x0 + s.w / 2, cy: y0 + s.d / 2 };
   }
 
-  fit() {
+  fit(margin = 160) {
     const o = this.opts;
     if (!o) return;
     const p = this.placement(o.def, o.rot);
@@ -148,8 +155,8 @@ export class LabPreview {
     const h = Math.max(o.def.height, 1) * ENGINE.zPx;
     this.centre = { x: a.x, y: a.y - h / 2 };
     const r = this.canvas.getBoundingClientRect();
-    const span = (p.s.w + p.s.d) * 48 + 160;
-    this.zoom = Math.min(4, Math.max(0.5, Math.min(r.width / span, r.height / (h + span / 2 + 80))));
+    const span = (p.s.w + p.s.d) * 48 + margin;
+    this.zoom = Math.min(4, Math.max(0.2, Math.min(r.width / span, r.height / (h + span / 2 + margin / 2))));
     this.request();
   }
 
@@ -246,23 +253,31 @@ export class LabPreview {
       this.itemRect = { x: anchor.x - sp.ax, y: anchor.y - sp.ay, w: sp.w, h: sp.h };
     } else this.itemRect = undefined;
 
-    // ---- test objects on surfaces
-    for (const t of o.tests) {
+    // ---- test objects on surfaces (lowest first so higher shelves overlap lower ones)
+    this.testRects = [];
+    const zOf = (id: string) => def.surfaces.find((s) => s.id === id)?.z ?? 0;
+    const order = [...o.tests].sort((a, b) => zOf(a.surfaceId) - zOf(b.surfaceId));
+    for (const t of order) {
       const sf = def.surfaces.find((s) => s.id === t.surfaceId);
       const td = this.catalog.get(t.defId);
       if (!sf || !td) continue;
       const rr = rotateLocalRect({ x0: t.x, y0: t.y, x1: t.x, y1: t.y }, def.footprint.w, def.footprint.d, p.r);
       const tsp = this.sprite(td, undefined, 0);
-      if (tsp) this.drawSprite(tsp, P(p.x0 + rr.x0, p.y0 + rr.y0, p.z0 + sf.z));
+      if (!tsp) continue;
+      const at = P(p.x0 + rr.x0, p.y0 + rr.y0, p.z0 + sf.z);
+      this.drawSprite(tsp, at);
+      this.testRects.push({ i: o.tests.indexOf(t), x: at.x - tsp.ax, y: at.y - tsp.ay, w: tsp.w, h: tsp.h });
     }
     for (const rf of refs.filter((x) => x.depth >= itemDepth)) this.drawSprite(rf.sp, rf.at);
 
     // ---- overlays
     if (o.collision) {
-      for (const b of localCollisionBoxes(def)) {
+      localCollisionBoxes(def).forEach((b, i) => {
         const rr = rotateLocalRect(b, def.footprint.w, def.footprint.d, p.r);
-        this.box(p.x0 + rr.x0, p.y0 + rr.y0, p.z0 + b.z0, p.x0 + rr.x1, p.y0 + rr.y1, p.z0 + b.z1, def.collisionType === 'none' ? '120,120,120' : '233,88,107');
-      }
+        const on = i === o.activeVolume;
+        const rgb = def.collisionType === 'none' ? '120,120,120' : on ? '235,140,40' : '233,88,107';
+        this.box(p.x0 + rr.x0, p.y0 + rr.y0, p.z0 + b.z0, p.x0 + rr.x1, p.y0 + rr.y1, p.z0 + b.z1, rgb, on ? 2.2 : 1.4);
+      });
     }
     if (o.heightBox) {
       c.setLineDash([5 / this.zoom, 4 / this.zoom]);
@@ -281,8 +296,10 @@ export class LabPreview {
         const rr = rotateLocalRect(sf.rect, def.footprint.w, def.footprint.d, p.r);
         const zz = p.z0 + sf.z;
         const on = sf.id === o.activeSurface;
+        if (sf.enabled === false) c.setLineDash([4 / this.zoom, 3 / this.zoom]);
         this.poly([P(p.x0 + rr.x0, p.y0 + rr.y0, zz), P(p.x0 + rr.x1, p.y0 + rr.y0, zz), P(p.x0 + rr.x1, p.y0 + rr.y1, zz), P(p.x0 + rr.x0, p.y0 + rr.y1, zz)],
-          on ? 'rgba(90,170,235,0.45)' : 'rgba(90,170,235,0.22)', on ? 'rgba(40,130,210,1)' : 'rgba(60,150,220,0.8)', on ? 2.2 : 1.4);
+          sf.enabled === false ? undefined : on ? 'rgba(90,170,235,0.45)' : 'rgba(90,170,235,0.22)', on ? 'rgba(40,130,210,1)' : 'rgba(60,150,220,0.8)', on ? 2.2 : 1.4);
+        c.setLineDash([]);
       }
     }
     if (o.anchor) {
@@ -297,7 +314,7 @@ export class LabPreview {
       c.restore();
     }
     // scale handle (image furniture)
-    if (sp && def.art.kind === 'image' && this.itemRect) {
+    if (sp && def.art.kind === 'image' && this.itemRect && o.handles !== false) {
       const h = this.handle();
       c.save();
       c.translate(h.x, h.y);
@@ -316,12 +333,44 @@ export class LabPreview {
     return { x: r.x + r.w, y: r.y + r.h };
   }
 
+  /** Local (un-rotated footprint frame) point under a client point, on the plane at item height z. */
+  localAt(clientX: number, clientY: number, z: number): Vec2 | undefined {
+    const o = this.opts;
+    if (!o) return undefined;
+    const p = this.placement(o.def, o.rot);
+    const w = this.toWorld(clientX, clientY);
+    const g = screenToGrid(w.x, w.y, p.z0 + z);
+    return unrotateLocalPoint(g.x - p.x0, g.y - p.y0, o.def.footprint.w, o.def.footprint.d, p.r);
+  }
+
+  /** Test object under a client point (index into opts.tests). */
+  hitTest(clientX: number, clientY: number): number | undefined {
+    const w = this.toWorld(clientX, clientY);
+    for (let k = this.testRects.length - 1; k >= 0; k--) {
+      const r = this.testRects[k];
+      if (w.x >= r.x && w.x <= r.x + r.w && w.y >= r.y && w.y <= r.y + r.h) return r.i;
+    }
+    return undefined;
+  }
+
+  /** Surface under a client point (highest first). */
+  hitSurface(clientX: number, clientY: number): string | undefined {
+    const o = this.opts;
+    if (!o?.surfaces) return undefined;
+    const list = [...o.def.surfaces].sort((a, b) => b.z - a.z);
+    for (const s of list) {
+      const l = this.localAt(clientX, clientY, s.z);
+      if (l && l.x >= s.rect.x0 && l.x <= s.rect.x1 && l.y >= s.rect.y0 && l.y <= s.rect.y1) return s.id;
+    }
+    return undefined;
+  }
+
   /** What is under a client point: anchor handle, scale handle, the image or nothing. */
   hit(clientX: number, clientY: number): 'anchor' | 'scale' | 'image' | undefined {
     const w = this.toWorld(clientX, clientY);
     const tol = 12 / this.zoom;
     if (this.opts?.anchor && Math.hypot(w.x - this.anchorWorld.x, w.y - this.anchorWorld.y) < tol) return 'anchor';
-    if (this.itemRect && this.opts?.def.art.kind === 'image') {
+    if (this.itemRect && this.opts?.def.art.kind === 'image' && this.opts.handles !== false) {
       const h = this.handle();
       if (Math.hypot(w.x - h.x, w.y - h.y) < tol) return 'scale';
       const r = this.itemRect;
@@ -390,10 +439,18 @@ export class LabPreview {
   }
 
   /** Translucent 3D box (visible faces only). */
-  private box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, rgb: string) {
+  private box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, rgb: string, width = 1.4) {
     const P = gridToScreen;
-    this.poly([P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], `rgba(${rgb},0.16)`, `rgba(${rgb},0.75)`);
-    this.poly([P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], `rgba(${rgb},0.22)`, `rgba(${rgb},0.75)`);
-    this.poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], `rgba(${rgb},0.1)`, `rgba(${rgb},0.75)`);
+    // hidden back edges (dashed) so the box reads as a volume, then the three visible faces
+    const c = this.ctx;
+    c.setLineDash([3 / this.zoom, 3 / this.zoom]);
+    c.beginPath();
+    const b = P(x0, y0, z0);
+    for (const q of [P(x1, y0, z0), P(x0, y1, z0), P(x0, y0, z1)]) { c.moveTo(b.x, b.y); c.lineTo(q.x, q.y); }
+    c.strokeStyle = `rgba(${rgb},0.45)`; c.lineWidth = 1 / this.zoom; c.stroke();
+    c.setLineDash([]);
+    this.poly([P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], `rgba(${rgb},0.16)`, `rgba(${rgb},0.75)`, width);
+    this.poly([P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], `rgba(${rgb},0.22)`, `rgba(${rgb},0.75)`, width);
+    this.poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], `rgba(${rgb},0.1)`, `rgba(${rgb},0.75)`, width);
   }
 }

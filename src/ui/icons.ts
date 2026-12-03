@@ -9,7 +9,7 @@ export {
   mdiFormatColorFill, mdiFitToScreenOutline, mdiPlus, mdiMinus, mdiChevronDown, mdiChevronUp,
   mdiGrid, mdiGridOff, mdiDownload, mdiUpload, mdiImageCheckOutline, mdiCropFree, mdiFullscreen,
   mdiDotsHorizontal, mdiCheck, mdiContentSaveOutline, mdiPaletteSwatchOutline, mdiCameraIris,
-  mdiRenameOutline, mdiArrowLeft, mdiMagnifyPlusOutline, mdiMagnifyMinusOutline, mdiImageFilterCenterFocus,
+  mdiRenameOutline, mdiArrowLeft, mdiTestTube, mdiRestore, mdiMagnifyPlusOutline, mdiMagnifyMinusOutline, mdiImageFilterCenterFocus,
   mdiArrowUpDown, mdiShape, mdiHomePlusOutline, mdiFileImportOutline, mdiFileExportOutline, mdiImageOutline, mdiCheckerboard, mdiCrop,
   mdiCubeOutline, mdiMagnet, mdiArrowUpBold, mdiArrowDownBold, mdiLayersOutline,
   mdiNewBox, mdiForestOutline, mdiPineTree, mdiHammerWrench,

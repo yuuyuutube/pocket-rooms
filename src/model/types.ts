@@ -55,6 +55,8 @@ export interface LocalBox { x0: number; y0: number; z0: number; x1: number; y1: 
 
 export interface SurfaceDef {
   id: string;
+  /** Display name in the lab (falls back to the id). */
+  name?: string;
   /**
    * items (default): accepts small items whose stackTags match `accepts`.
    * ground: behaves like a piece of floor, accepts any floor furniture (not rugs, not spatial items).
@@ -66,6 +68,8 @@ export interface SurfaceDef {
   z: number;
   /** stackTags accepted by this surface. */
   accepts: string[];
+  /** false: nothing new can be placed here (items already on it stay). Default true. */
+  enabled?: boolean;
 }
 
 /**

@@ -47,6 +47,7 @@
 - `rect` 是 rotation 0 局部座標（原點 = 占地最小角落）中的可用範圍。
 - `z` 是承載面距家具底部的高度。
 - 目前使用的承載面 id：`top`（桌面、櫃面、層架、床面、積木頂面）、`seat`（椅面、沙發座）。
+- `name?`：工坊顯示名稱（最多 30 字）。`enabled?: false`：不再接受新物件，已放的物件保留（引擎的 `resolvedSurfaces` 略過停用的承載面）。
 - `kind?: 'items' | 'ground'`：`items`（預設）只接受 `stackTags` 符合 `accepts` 的小物；`ground` 像一塊地板，接受任何地板家具（不含地毯、壁掛、空間物件），`accepts` 可留空。
 
 ### LocalBox（碰撞體積）

@@ -5,9 +5,9 @@
 import { createRoom, newId } from '../../model/room';
 import type { FurnitureInstance, RoomData, Rotation } from '../../model/types';
 
-type Kids = Array<{ id: string; at: [number, number]; variant?: string; rot?: Rotation; surface?: string; kids?: Kids }>;
+export type Kids = Array<{ id: string; at: [number, number]; variant?: string; rot?: Rotation; surface?: string; kids?: Kids }>;
 
-class Builder {
+export class RoomBuilder {
   items: FurnitureInstance[] = [];
 
   floor(id: string, x: number, y: number, rot: Rotation = 0, variant?: string, kids: Kids = [], surface = 'top') {
@@ -54,7 +54,7 @@ export function sampleRoom(): RoomData {
   room.wallData.left.wallpaper = 'cream-stripe';
   room.wallData.right.wallpaper = 'cream-stripe';
   room.environmentSettings.background = '#f7e4d4';
-  const b = new Builder();
+  const b = new RoomBuilder();
 
   // right wall (y = 0): wardrobe, TV cabinet, lamp, desk
   b.floor('mfr-wardrobe', 0, 0, 0, 'cream', [{ id: 'mfr-alarm-clock', at: [1.45, 0.45], variant: 'red' }]);
@@ -132,7 +132,7 @@ export function referenceRoom(): RoomData {
   room.wallData.left.wallpaper = 'sky-gingham';
   room.wallData.right.wallpaper = 'sky-gingham';
   room.environmentSettings.background = '#e9eef6';
-  const b = new Builder();
+  const b = new RoomBuilder();
   // 1x1 in four rotations
   b.floor('mfr-dining-chair', 0, 0, 0);
   b.floor('mfr-dining-chair', 1, 0, 1);
@@ -173,7 +173,7 @@ export function skyLabRoom(): RoomData {
   room.wallData.left.wallpaper = 'sky-gingham';
   room.wallData.right.wallpaper = 'sky-gingham';
   room.environmentSettings.background = '#dcebf6';
-  const b = new Builder();
+  const b = new RoomBuilder();
 
   // duplex: four big plates at z = 2 on three pillars, furniture underneath and on top
   b.block('blk-pillar', 3, 0, 0, 'milk');
@@ -232,7 +232,7 @@ export function christmasRoom(): RoomData {
   const room = createRoom('暖木聖誕小屋', 8, 7);
   room.environmentSettings = { background: '#cbdfe4', exterior: 'snow-pines' };
   room.floorData.tiles.fill('wood-dark');
-  const b = new Builder();
+  const b = new RoomBuilder();
   b.floor('xmas-fireplace', 2.5, 0, 0, 'cream', [
     { id: 'xmas-snow-globe', at: [0.45, 0.4], variant: 'berry' },
     { id: 'xmas-long-gift', at: [1.25, 0.4], variant: 'champagne' },

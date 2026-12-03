@@ -97,6 +97,8 @@ screen.y = (x + y) × 24 − z × 48
 | `items`（預設） | 定義的 `stackTags` 有一個在 `surface.accepts` 裡（桌上小物，測試 #8） |
 | `ground` | 像一塊地板：任何 `placementType: floor` 的家具（含小物），但不接受地毯、壁掛與空間物件 |
 
+`enabled: false` 的承載面不出現在 `resolvedSurfaces`，所以不能再放新東西；已經在上面的子物件照常解析。承載面被刪除時，子物件落在父家具的頂端高度（`resolveOne`）。
+
 積木的頂面是 `ground` 承載面，所以沙發、桌子可以擺在空中平台上，並跟著平台移動。一件家具只能站在**一個**承載面上（跨兩塊板子的大家具目前放不上去）。
 
 ### 吸附
@@ -124,6 +126,10 @@ screen.y = (x + y) × 24 − z × 48
 - 複製 = `cloneSubtree`，整棵樹換新 id，再找最近的合法空位。空間物件：先找同高度的鄰格，再試疊在原物件正上方，最後往外擴大。
 - 把小物從桌上拖到地上 → 父子連結自動解除；拖到另一張桌上 → 改接到新父家具。
 - Undo/Redo 使用整房快照（`History`），父子連結不會被打亂（測試 #11）。
+
+## 6.0 測試室（`Studio.enterSandbox`）
+
+家具工坊的測試室借用正式的 Studio：`enterSandbox(room, overlay)` 先存好目前房間、換上暫時房間並以 `catalog.setOverlay` 讓未發布的定義可以解析；之後 `saveNow()` 不寫入、最愛 / 最近使用 / 封面不記錄。`exitSandbox()` 還原原本房間與 Undo 紀錄。場景由 `lab/testRoom.ts` 產生，每件都先經過 `validatePlacement`。
 
 ## 6.1 高度控制（`studio.ts`）
 

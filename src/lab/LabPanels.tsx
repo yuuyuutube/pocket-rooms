@@ -17,6 +17,7 @@ import { newId } from '../model/room';
 import type { PreviewOptions } from './preview';
 import type { ViewOpts } from './LabApp';
 import { ExtraPanels, EXTRA_TABS } from './LabPanels2';
+import { fitInside } from './spatial';
 
 export type PanelTab = 'basic' | 'image' | 'size' | 'collision' | 'placement' | 'surfaces' | 'variants' | 'advanced' | 'material';
 
@@ -38,6 +39,8 @@ export interface PanelProps {
   setTests: (t: PreviewOptions['tests']) => void;
   activeSurface?: string;
   setActiveSurface: (id: string | undefined) => void;
+  activeVolume?: number;
+  setActiveVolume: (i: number) => void;
   view: ViewOpts;
   setView: (v: ViewOpts) => void;
 }
@@ -284,8 +287,9 @@ function SizePanel({ def, rot, variant, updateDef }: PanelProps & { def: Furnitu
   const r = (wall ? rot % 2 : rot) as Rotation;
   const view = viewsOf(def, variant)[r];
   const editable = def.art.kind === 'image' && view && view.mirrorOf === undefined;
-  const setFoot = (w: number, d: number) => updateDef((x) => (part ? partShape(x, w, d, x.height) : { ...x, footprint: { w, d } }));
-  const setHeight = (h: number) => updateDef((x) => (part ? partShape(x, x.footprint.w, x.footprint.d, h) : { ...x, height: h }));
+  // volumes and surfaces follow the new bounds (parts regenerate them from the size)
+  const setFoot = (w: number, d: number) => updateDef((x) => (part ? partShape(x, w, d, x.height) : fitInside({ ...x, footprint: { w, d } })));
+  const setHeight = (h: number) => updateDef((x) => (part ? partShape(x, x.footprint.w, x.footprint.d, h) : fitInside({ ...x, height: h })));
   const fitView = async () => {
     if (!editable || !view.assetId) return;
     const blob = await getAsset(view.assetId);
@@ -308,11 +312,6 @@ function SizePanel({ def, rot, variant, updateDef }: PanelProps & { def: Furnitu
         <NumField label="高度" value={def.height} step={hStep} min={hStep} max={ENGINE.maxBuildHeight} suffix="單位" onChange={(v) => setHeight(Math.max(hStep, snapHeight(v, hStep)))} />
         {part && <p class="lab-hint">積木與薄板：外觀、碰撞、頂面承載面一起跟著尺寸改變。</p>}
       </Group>
-      {wall && (
-        <Group title="牆面高度" icon={I.mdiWall}>
-          <NumField label="預設離地" value={def.wallElevation ?? 1.25} step={0.125} min={0} max={6} suffix="單位" onChange={(v) => updateDef((d) => ({ ...d, wallElevation: snapHeight(v) }))} />
-        </Group>
-      )}
       {def.art.kind === 'image' && (
         <Group title={`圖片對齊（方向 ${r}）`} icon={I.mdiCrosshairs}>
           {editable ? (

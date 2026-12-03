@@ -120,3 +120,59 @@ export function Chip({ on, onClick, children, icon, label }: { on: boolean; onCl
     </button>
   );
 }
+
+const PALETTE = [
+  '#f2788f', '#f4a7b9', '#ef725d', '#f5cc55', '#f7e3a1', '#61bf9a', '#a8dcc3', '#6db9de',
+  '#b8dcf0', '#ab91d2', '#d9c8ec', '#dba75c', '#a8754a', '#f7f1e6', '#e8d8c8', '#6b5b6e',
+];
+
+/** Colour: swatch button + palette popover + hex entry (no native colour input). */
+export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(value);
+  const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLDivElement>(null);
+  useDismiss(open, ref, () => setOpen(false), btn);
+  useEffect(() => setText(value), [value]);
+  const commit = (v: string) => {
+    const t = v.trim().toLowerCase();
+    const hex = /^#?[0-9a-f]{6}$/.test(t) ? (t.startsWith('#') ? t : `#${t}`) : null;
+    if (hex) onChange(hex); else setText(value);
+  };
+  return (
+    <div class="lab-color pop-anchor" ref={btn}>
+      <button type="button" class="lab-color-btn" aria-label={label} data-tip={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span class="swatch" style={{ background: value }} />
+        <span class="lab-color-hex">{value}</span>
+      </button>
+      {open && (
+        <div class="popover lab-color-pop" ref={ref}>
+          <div class="lab-color-grid">
+            {PALETTE.map((c) => (
+              <button type="button" class={`swatch sm ${c === value ? 'is-on' : ''}`} aria-label={c} style={{ background: c }} onClick={() => { onChange(c); setOpen(false); }} />
+            ))}
+          </div>
+          <input class="text-input lab-hex" aria-label={`${label}（色碼）`} value={text} maxLength={7}
+            onInput={(e) => setText((e.target as HTMLInputElement).value)}
+            onBlur={(e) => commit((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') commit((e.target as HTMLInputElement).value); }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Tag chips with a free text entry (stackTags, accepted tags). */
+export function TagChips({ label, value, presets, onChange }: {
+  label: string; value: string[]; presets: Array<{ id: string; name: string }>; onChange: (v: string[]) => void;
+}) {
+  const extra = value.filter((v) => !presets.some((p) => p.id === v));
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  return (
+    <div class="lab-tags" role="group" aria-label={label}>
+      {presets.map((p) => <Chip on={value.includes(p.id)} onClick={() => toggle(p.id)} label={p.id}>{p.name}</Chip>)}
+      <TextField label={`${label}（其他，以逗號分隔）`} placeholder="其他標籤" value={extra.join(', ')} max={120}
+        onChange={(v) => onChange([...value.filter((x) => presets.some((p) => p.id === x)), ...v.split(/[,，、\s]/).map((x) => x.trim()).filter((x) => /^[a-z0-9][a-z0-9_-]{0,31}$/i.test(x))])} />
+    </div>
+  );
+}

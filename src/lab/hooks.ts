@@ -6,7 +6,8 @@ import { h } from 'preact';
 import type { Studio } from '../studio/studio';
 import type { CustomMaterial, FurnitureDefinition } from '../model/types';
 import type { FurnitureCatalog } from '../data/catalog';
-import type { Work } from './labStore';
+import { ensureUserSeries, type Work } from './labStore';
+import { buildScene, SCENES, type SceneId } from './testRoom';
 import { getAsset } from '../data/assets';
 import { Icon } from '../ui/components/controls';
 import { dialogs, toast } from '../ui/components/overlays';
@@ -23,8 +24,32 @@ export const LabHooks = {
     if (!blob) throw new Error('material image missing');
     await catalog.publishMaterial(m, blob);
   },
-  testRoom(_studio: Studio, _def: FurnitureDefinition, _closeLab: () => void) {
-    toast('測試室尚未開放');
+  /** Work to reopen when the lab comes back from the test room. */
+  resume: null as null | { draftId: string; publishedId?: string },
+  /**
+   * Opens the definition in a throwaway Studio room (scenes A–F). The real room is saved and
+   * restored afterwards; the sandbox never writes rooms, favourites, recents or covers.
+   */
+  async testRoom(studio: Studio, def: FurnitureDefinition, work: Work, closeLab: () => Promise<void>) {
+    LabHooks.resume = { draftId: work.draftId, publishedId: work.publishedId };
+    await closeLab();
+    await ensureUserSeries(studio.catalog, def.collectionId);
+    const show = async (scene: SceneId) => {
+      studio.catalog.setOverlay([def]);
+      const r = buildScene(scene, def, studio.catalog);
+      await studio.enterSandbox(r.room, [def], scene);
+      if (r.testRejected) toast(r.testPlaced ? `${r.testRejected} 件新家具依規則放不下` : '新家具在這個場景依規則放不下');
+    };
+    studio.sandboxControl = {
+      scenes: SCENES,
+      switchTo: (id) => void show(id as SceneId),
+      back: () => {
+        studio.exitSandbox();
+        studio.sandboxControl = undefined;
+        (studio as Studio & { openLab?: () => void }).openLab?.();
+      },
+    };
+    await show('A');
   },
   ExportButton(_p: { work: Work }) {
     return null;

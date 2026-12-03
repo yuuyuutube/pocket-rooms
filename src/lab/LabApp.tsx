@@ -25,6 +25,10 @@ import { formatIssue, type Issue } from '../model/furnitureSchema';
 import { floorList, wallList } from '../art/materials';
 import { newId } from '../model/room';
 import { LabHooks } from './hooks';
+import { draftsRepo } from '../data/repo';
+import { moveRect, updateSurface } from './spatial';
+import { RotationCompare } from './RotationCompare';
+import type { LocalRect } from '../model/types';
 
 type Filter = 'all' | 'draft' | 'published' | 'archived';
 
@@ -46,11 +50,27 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
   });
   const [tests, setTests] = useState<PreviewOptions['tests']>([]);
   const [activeSurface, setActiveSurface] = useState<string | undefined>();
+  const [activeVolume, setActiveVolume] = useState(0);
   const workRef = useRef(work);
   workRef.current = work;
 
   const refresh = async () => setLib(await loadLibrary(catalog));
-  useEffect(() => { void refresh(); return () => releaseDecoded(); }, []);
+  useEffect(() => {
+    void (async () => {
+      await refresh();
+      // back from the test room: reopen the same work
+      const r = LabHooks.resume;
+      LabHooks.resume = null;
+      if (!r) return;
+      const rec = await draftsRepo.get(r.draftId);
+      if (rec) await open(workFromDraft(rec));
+      else if (r.publishedId) {
+        const d = catalog.get(r.publishedId);
+        if (d) await open(workFromPublished(d));
+      }
+    })();
+    return () => releaseDecoded();
+  }, []);
 
   // ---- autosave drafts (debounced); published items are only copied on first change
   useEffect(() => {
@@ -96,6 +116,7 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
     setVariant(undefined);
     setTests([]);
     setActiveSurface(undefined);
+    setActiveVolume(0);
     setTab(w.kind === 'furniture' ? 'basic' : 'material');
     setIssues(null);
     if (window.innerWidth <= 900) setLibOpen(false);
@@ -293,7 +314,7 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
           <>
             <IconButton icon={I.mdiContentSaveOutline} label="儲存草稿 (Ctrl+S)" onClick={saveNow} disabled={work.saved && work.isDraft} />
             <IconButton icon={I.mdiContentCopy} label="複製為新家具" onClick={duplicate} />
-            {work.kind === 'furniture' && <IconButton icon={I.mdiTestTube} label="在測試室試用" onClick={() => def && LabHooks.testRoom(studio, def, onClose)} />}
+            {work.kind === 'furniture' && <IconButton icon={I.mdiTestTube} label="在測試室試用" onClick={() => def && void LabHooks.testRoom(studio, def, work, close)} />}
             {work.isDraft && <IconButton icon={I.mdiDeleteOutline} label={work.publishedId ? '捨棄修改' : '刪除草稿'} tone="danger" onClick={removeDraft} />}
             {work.publishedId && !work.isDraft && work.kind === 'furniture' && (
               (work.data as FurnitureDefinition).archived
@@ -353,7 +374,12 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
             view={view}
             setView={setViewOpts}
             tests={tests}
+            setTests={setTests}
             activeSurface={activeSurface}
+            setActiveSurface={setActiveSurface}
+            activeVolume={tab === 'collision' ? activeVolume : undefined}
+            editSurfaces={tab === 'surfaces'}
+            updateDef={updateDef}
             onAnchor={(fn) => updateDef((d) => {
               const r = (d.placementType === 'wall' ? rot % 2 : rot) as Rotation;
               const v = viewsOf(d, variant)[r];
@@ -400,6 +426,8 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
             setTests={setTests}
             activeSurface={activeSurface}
             setActiveSurface={setActiveSurface}
+            activeVolume={activeVolume}
+            setActiveVolume={setActiveVolume}
             view={view}
             setView={setViewOpts}
           />
@@ -472,12 +500,15 @@ function DefThumb({ def }: { def: FurnitureDefinition }) {
 }
 
 // ---------------------------------------------------------------- preview area
-function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, activeSurface, onAnchor, onPick, busy }: {
+function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, setTests, activeSurface, setActiveSurface, activeVolume, editSurfaces, updateDef, onAnchor, onPick, busy }: {
   studio: Studio; def: FurnitureDefinition; rot: Rotation; setRot: (r: Rotation) => void; variant?: string;
   view: ViewOpts; setView: (v: ViewOpts) => void;
-  tests: PreviewOptions['tests']; activeSurface?: string;
+  tests: PreviewOptions['tests']; setTests: (t: PreviewOptions['tests']) => void;
+  activeSurface?: string; setActiveSurface: (id: string | undefined) => void; activeVolume?: number; editSurfaces: boolean;
+  updateDef: (fn: (d: FurnitureDefinition) => FurnitureDefinition) => void;
   onAnchor: (fn: (v: ImageView) => ImageView) => void; onPick: () => void; busy: boolean;
 }) {
+  const [compare, setCompare] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pv = useRef<LabPreview>();
   const [refsOpen, setRefsOpen] = useState(false);
@@ -494,7 +525,7 @@ function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, 
   }, []);
   const wall = def.placementType === 'wall';
   const r = (wall ? rot % 2 : rot) as Rotation;
-  useEffect(() => { pv.current?.set({ ...view, def, rot: r, variant, tests, activeSurface }); }, [def, r, variant, view, tests, activeSurface]);
+  useEffect(() => { pv.current?.set({ ...view, def, rot: r, variant, tests, activeSurface, activeVolume }); }, [def, r, variant, view, tests, activeSurface, activeVolume]);
   useEffect(() => { pv.current?.fit(); }, [def.id, r, def.placementType]);
 
   const views = viewsOf(def, variant);
@@ -503,7 +534,11 @@ function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, 
   const missing = def.art.kind === 'image' && !cur;
 
   // ---- gestures
-  const g = useRef<{ mode: 'anchor' | 'scale' | 'image' | 'pan'; id: number; last: { x: number; y: number }; startScale?: number; startDist?: number } | null>(null);
+  const g = useRef<{
+    mode: 'anchor' | 'scale' | 'image' | 'pan' | 'surface' | 'test'; id: number; last: { x: number; y: number };
+    startScale?: number; startDist?: number;
+    surface?: { id: string; z: number; rect: LocalRect; from: { x: number; y: number } }; test?: number;
+  } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number } | null>(null);
 
@@ -517,6 +552,19 @@ function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, 
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) };
       g.current = null;
       return;
+    }
+    // surfaces tab: test objects and surfaces can be dragged on the preview
+    if (editSurfaces && e.button === 0) {
+      const ti = p.hitTest(e.clientX, e.clientY);
+      if (ti !== undefined) { g.current = { mode: 'test', id: e.pointerId, last: { x: e.clientX, y: e.clientY }, test: ti }; return; }
+      const sid = p.hitSurface(e.clientX, e.clientY);
+      const sf = sid ? def.surfaces.find((s) => s.id === sid) : undefined;
+      const from = sf && p.localAt(e.clientX, e.clientY, sf.z);
+      if (sf && from) {
+        setActiveSurface(sf.id);
+        g.current = { mode: 'surface', id: e.pointerId, last: { x: e.clientX, y: e.clientY }, surface: { id: sf.id, z: sf.z, rect: sf.rect, from } };
+        return;
+      }
     }
     const hit = e.button === 0 ? p.hit(e.clientX, e.clientY) : undefined;
     const mode = hit && (editable || hit === 'anchor') && def.art.kind === 'image' && editable ? hit : 'pan';
@@ -539,6 +587,7 @@ function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, 
     }
     const st = g.current;
     if (!st || st.id !== e.pointerId) {
+      if (editSurfaces && (p.hitTest(e.clientX, e.clientY) !== undefined || p.hitSurface(e.clientX, e.clientY))) { e.currentTarget.style.cursor = 'move'; return; }
       const hit = p.hit(e.clientX, e.clientY);
       e.currentTarget.style.cursor = !editable ? 'grab' : hit === 'scale' ? 'nwse-resize' : hit === 'anchor' ? 'crosshair' : hit === 'image' ? 'move' : 'grab';
       return;
@@ -546,6 +595,26 @@ function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, 
     const dx = (e.clientX - st.last.x) / p.zoom, dy = (e.clientY - st.last.y) / p.zoom;
     st.last = { x: e.clientX, y: e.clientY };
     if (st.mode === 'pan') { p.centre = { x: p.centre.x - dx, y: p.centre.y - dy }; p.request(); return; }
+    if (st.mode === 'surface' && st.surface) {
+      const sfc = st.surface;
+      const at = p.localAt(e.clientX, e.clientY, sfc.z);
+      if (!at) return;
+      const q = (v: number) => Math.round(v * 16) / 16;
+      updateDef((d) => updateSurface(d, sfc.id, (s) => ({ ...s, rect: moveRect(d, sfc.rect, q(at.x - sfc.from.x), q(at.y - sfc.from.y)) })));
+      return;
+    }
+    if (st.mode === 'test' && st.test !== undefined) {
+      const t = tests[st.test];
+      const sf = t && def.surfaces.find((s) => s.id === t.surfaceId);
+      const td = t && studio.catalog.get(t.defId);
+      const at = sf && p.localAt(e.clientX, e.clientY, sf.z);
+      if (!t || !sf || !td || !at) return;
+      const hw = Math.min(td.footprint.w / 2, (sf.rect.x1 - sf.rect.x0) / 2), hd = Math.min(td.footprint.d / 2, (sf.rect.y1 - sf.rect.y0) / 2);
+      const x = Math.min(sf.rect.x1 - hw, Math.max(sf.rect.x0 + hw, at.x));
+      const y = Math.min(sf.rect.y1 - hd, Math.max(sf.rect.y0 + hd, at.y));
+      setTests(tests.map((u, k) => (k === st.test ? { ...u, x: round(x), y: round(y) } : u)));
+      return;
+    }
     if (!cur) return;
     if (st.mode === 'image') onAnchor((v) => ({ ...v, anchor: { x: round(v.anchor.x - dx / v.scale), y: round(v.anchor.y - dy / v.scale) } }));
     else if (st.mode === 'anchor') {
@@ -595,6 +664,7 @@ function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, 
         onKeyDown={key}
         onContextMenu={(e) => e.preventDefault()}
       />
+      {compare && <RotationCompare studio={studio} def={def} variant={variant} view={view} cur={r} onPick={(x) => setRot(x)} />}
       {missing && (
         <button type="button" class="lab-missing" onClick={onPick} disabled={busy}>
           <Icon path={I.mdiImagePlus} size={40} />
@@ -615,6 +685,7 @@ function PreviewArea({ studio, def, rot, setRot, variant, view, setView, tests, 
         <IconButton size="sm" icon={I.mdiRuler} label="高度框" active={view.heightBox} onClick={() => toggle('heightBox')} />
         <IconButton size="sm" icon={I.mdiLayersTripleOutline} label="承載面" active={view.surfaces} onClick={() => toggle('surfaces')} />
         <IconButton size="sm" icon={I.mdiCrosshairs} label="錨點" active={view.anchor} onClick={() => toggle('anchor')} />
+        <IconButton size="sm" icon={I.mdiViewColumnOutline} label="並排比較所有方向" active={compare} onClick={() => setCompare(!compare)} />
         <span class="bar-sep" />
         <div class="pop-anchor" ref={refsBtn}>
           <IconButton size="sm" icon={I.mdiHumanMaleHeight} label="比例參考物" active={refsOpen || view.refs.length > 0} onClick={() => setRefsOpen(!refsOpen)} />

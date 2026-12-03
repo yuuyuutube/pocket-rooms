@@ -52,6 +52,8 @@ export interface StudioState {
   buildZ: number;
   /** Height snap step (one of ENGINE.zSnapOptions). */
   zSnap: number;
+  /** Lab test room: a throwaway room that is never saved (null = the player's real room). */
+  sandbox: { scene: string } | null;
   /** Auto height: spatial items snap onto faces they touch, else rest on the floor. */
   heightAuto: boolean;
   /** Height of the spatial ghost currently shown (null when none). */
@@ -86,7 +88,7 @@ export class Studio {
     this.state = {
       room, mode: 'edit', tool: { kind: 'select' }, selection: null, canUndo: false, canRedo: false,
       save: 'saved', rooms: [], favorites: [], recents: [], showGrid: true, photo: false, dragging: false, bump: 0, viewTick: 0,
-      buildZ: 0, zSnap: ENGINE.zSnapDefault, heightAuto: true, ghostZ: null,
+      buildZ: 0, zSnap: ENGINE.zSnapDefault, heightAuto: true, ghostZ: null, sandbox: null,
     };
   }
 
@@ -159,6 +161,8 @@ export class Studio {
 
   async saveNow() {
     window.clearTimeout(this.saveTimer);
+    // test rooms are never written anywhere
+    if (this.state.sandbox) { if (this.state.save !== 'saved') this.set({ save: 'saved' }); return; }
     const room = this.state.room;
     this.set({ save: 'saving' });
     try {
@@ -236,10 +240,11 @@ export class Studio {
   toggleFavorite(defId: string) {
     const fav = this.state.favorites.includes(defId) ? this.state.favorites.filter((x) => x !== defId) : [defId, ...this.state.favorites];
     this.set({ favorites: fav });
-    void prefs.setFavorites(fav);
+    if (!this.state.sandbox) void prefs.setFavorites(fav);
   }
 
   private touchRecent(defId: string) {
+    if (this.state.sandbox) return;
     const rec = [defId, ...this.state.recents.filter((x) => x !== defId)].slice(0, 24);
     this.state = { ...this.state, recents: rec };
     void prefs.setRecents(rec);
@@ -955,8 +960,46 @@ export class Studio {
   }
 
   async setCover(assetId: string) {
+    if (this.state.sandbox) return;
     this.commit({ ...this.state.room, thumbnail: assetId });
     await this.saveNow();
+  }
+
+  // ------------------------------------------------------------------ lab test room
+  private sandboxPrev?: { room: RoomData; history: History };
+  /** Set by the lab while a test room is shown (scene switching, back to the lab). */
+  sandboxControl?: { scenes: Array<{ id: string; name: string }>; switchTo(id: string): void; back(): void };
+
+  /**
+   * Shows a throwaway room built by the lab. The real room is saved first and restored by
+   * exitSandbox(); nothing done in the sandbox reaches IndexedDB (saveNow is a no-op).
+   * `overlay` lets the room use definitions that are not published yet.
+   */
+  async enterSandbox(room: RoomData, overlay: FurnitureDefinition[], scene: string) {
+    this.cancel();
+    if (!this.sandboxPrev) {
+      await this.saveNow();
+      this.sandboxPrev = { room: this.state.room, history: this.history };
+    }
+    this.catalog.setOverlay(overlay);
+    this.history = new History();
+    this.display = undefined;
+    this.resolvedCache = undefined;
+    this.set({ room, sandbox: { scene }, selection: null, tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved', photo: false, mode: 'edit' });
+    this.fitView();
+  }
+
+  exitSandbox() {
+    const prev = this.sandboxPrev;
+    if (!prev) return;
+    this.cancel();
+    this.sandboxPrev = undefined;
+    this.catalog.setOverlay([]);
+    this.history = prev.history;
+    this.display = undefined;
+    this.resolvedCache = undefined;
+    this.set({ room: prev.room, sandbox: null, selection: null, tool: { kind: 'select' }, canUndo: this.history.canUndo, canRedo: this.history.canRedo, save: 'saved', photo: false });
+    this.fitView();
   }
 
   /** Re-render when textures or definitions change. */

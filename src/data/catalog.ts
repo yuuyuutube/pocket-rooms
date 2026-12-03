@@ -106,6 +106,7 @@ export class FurnitureCatalog implements Catalog {
   /** Lab test room: temporarily resolve these definitions (by id) instead of the catalog's. */
   setOverlay(defs: FurnitureDefinition[]) {
     this.overlay = new Map(defs.map((d) => [d.id, d]));
+    this.emit();
   }
 
   get(id: string) {
@@ -114,7 +115,12 @@ export class FurnitureCatalog implements Catalog {
 
   /** Inventory list (archived definitions hidden). */
   list(): FurnitureDefinition[] {
-    return (this.visible ??= this.ordered.filter((d) => !d.archived));
+    if (!this.visible) {
+      const vis = this.ordered.map((d) => this.overlay.get(d.id) ?? d).filter((d) => !d.archived);
+      for (const d of this.overlay.values()) if (!this.map.has(d.id)) vis.push(d);
+      this.visible = vis;
+    }
+    return this.visible;
   }
 
   /** Every definition, archived included. */
