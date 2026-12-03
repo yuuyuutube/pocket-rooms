@@ -8,7 +8,10 @@ import { TextButton } from './controls';
 type DialogReq =
   | { kind: 'confirm'; message: string; ok: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void }
   | { kind: 'alert'; message: string; ok?: string; resolve: (v: boolean) => void }
-  | { kind: 'prompt'; message?: string; value: string; ok: string; placeholder?: string; resolve: (v: string | null) => void };
+  | { kind: 'prompt'; message?: string; value: string; ok: string; placeholder?: string; resolve: (v: string | null) => void }
+  | { kind: 'choose'; message: string; detail?: string[]; options: ChooseOption[]; resolve: (v: string | null) => void };
+
+export interface ChooseOption { id: string; text: string; tone?: 'accent' | 'danger' | 'default' }
 
 let pushDialog: (d: DialogReq) => void = () => {};
 let pushToast: (msg: string) => void = () => {};
@@ -20,6 +23,9 @@ export const dialogs = {
   alert: (message: string, ok?: string) => new Promise<boolean>((resolve) => pushDialog({ kind: 'alert', message, ok, resolve })),
   prompt: (o: { message?: string; value: string; ok: string; placeholder?: string }) =>
     new Promise<string | null>((resolve) => pushDialog({ kind: 'prompt', ...o, resolve })),
+  /** Several labelled choices (custom drawn); resolves with the chosen id or null when dismissed. */
+  choose: (o: { message: string; detail?: string[]; options: ChooseOption[] }) =>
+    new Promise<string | null>((resolve) => pushDialog({ kind: 'choose', ...o, resolve })),
   isOpen: () => openCount > 0,
 };
 
@@ -45,6 +51,7 @@ export function DialogHost() {
   if (!cur) return null;
   const close = (v: boolean) => {
     if (cur.kind === 'prompt') cur.resolve(v ? text.trim() || null : null);
+    else if (cur.kind === 'choose') cur.resolve(null);
     else cur.resolve(v);
     setQueue((q) => q.slice(1));
   };
@@ -56,6 +63,7 @@ export function DialogHost() {
     <div class="modal-back" onPointerDown={(e) => e.target === e.currentTarget && close(false)} onKeyDown={onKey}>
       <div class="dialog" role="dialog" aria-modal="true">
         {cur.message && <p class="dialog-msg">{cur.message}</p>}
+        {cur.kind === 'choose' && cur.detail?.length ? <ul class="dialog-detail">{cur.detail.map((d) => <li>{d}</li>)}</ul> : null}
         {cur.kind === 'prompt' && (
           <input
             ref={inputRef}
@@ -66,12 +74,22 @@ export function DialogHost() {
             onInput={(e) => setText((e.target as HTMLInputElement).value)}
           />
         )}
+        {cur.kind === 'choose' ? (
+          <div class="dialog-choices">
+            {cur.options.map((o, i) => (
+              <button ref={i === 0 ? okRef : undefined} type="button" class={`tbtn tone-${o.tone ?? 'default'}`}
+                onClick={() => { cur.resolve(o.id); setQueue((q) => q.slice(1)); }}>{o.text}</button>
+            ))}
+            <TextButton onClick={() => close(false)}>取消</TextButton>
+          </div>
+        ) : (
         <div class="dialog-actions">
           {cur.kind !== 'alert' && <TextButton onClick={() => close(false)}>{cur.kind === 'confirm' && cur.cancel ? cur.cancel : '取消'}</TextButton>}
           <button ref={okRef} type="button" class={`tbtn ${cur.kind === 'confirm' && cur.danger ? 'tone-danger' : 'tone-accent'}`} onClick={() => close(true)}>
             {cur.ok ?? '好'}
           </button>
         </div>
+        )}
       </div>
     </div>
   );

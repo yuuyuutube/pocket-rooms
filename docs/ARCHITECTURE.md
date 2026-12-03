@@ -56,7 +56,23 @@ src/
     shortcuts.ts   鍵盤快捷鍵
   ui/          Preact 介面（全部自繪：沒有原生 select / checkbox / radio / alert / confirm）
     HeightPanel.tsx  空間建造的高度面板（只在放置 / 選取空間物件時出現）
+  lab/         FURNITURE LAB（延遲載入）
+    LabApp.tsx     工坊版面：收藏庫、預覽、屬性面板、草稿 / 發布 / 封存
+    draft.ts labStore.ts  新家具範本、草稿與發布、驗證
+    imageOps.ts imageIO.ts  非破壞圖片處理（純函式）與瀏覽器解碼 / 編碼
+    preview.ts     工坊預覽（Pixi，與房間共用繪製器）
+    spatial.ts LabSpatial.tsx  碰撞體積、承載面、變體、擺放規則
+    testRoom.ts    測試室場景（借用 Studio.enterSandbox）
+    materialOps.ts materialPreview.ts LabMaterial.tsx  地板與壁紙工坊
+    reference.ts brief.ts BriefView.tsx  參考圖、AI 委託單
+    zip.ts         無相依 ZIP 讀寫
+    packIO.ts packStore.ts LabImport.tsx  結構化家具檔：驗證（純函式，CLI 共用）、寫入、匯出、匯入報告
+    editSafety.ts  已發布家具的結構性修改檢查與房間遷移（純函式）
+    hooks.ts       工坊擴充點（發布前檢查、測試室、匯入匯出按鈕）
   main.tsx     啟動：開 DB、首次種子資料、建立 scene/studio/input、render App
+scripts/
+  reference-assets.ts     產生 docs/reference/ 參考圖
+  furniture-validate.ts   npm run furniture:validate（給 AI Agent 的素材驗證）
 ```
 
 ## 資料流

@@ -13,7 +13,7 @@ import type { CategoryId, FurnitureDefinition, LocalRect, PlacementMode, Rotatio
 import { FURNITURE_SCHEMA_VERSION } from '../model/types';
 import { referenceImage, type ReferenceSpec } from './reference';
 import { CATEGORY_NAMES } from './draft';
-import { DEFAULT_ACCEPTS } from './spatial';
+import { DEFAULT_ACCEPTS, shelfVolumes } from './spatial';
 
 export const PACK_KIND = 'pocket-rooms/furniture';
 export const PACK_FORMAT_VERSION = 1;
@@ -131,6 +131,9 @@ export function packTemplate(b: Brief, now = Date.now()) {
       ...(i > 0 ? { views: Object.fromEntries(rots.map((r) => [String(r), view(r, i)])) } : {}),
     })),
     ...(modes ? { placementModes: modes } : {}),
+    // surfaces below the top need layered collision (planks + panels), or the body would block them
+    ...(b.placement !== 'rug' && surfacesOf(b).some((s) => s.z < b.height - 1e-6)
+      ? { collisionVolumes: shelfVolumes({ footprint: b.footprint, height: b.height, surfaces: surfacesOf(b) } as FurnitureDefinition) } : {}),
     ...(b.placement === 'wall' ? { wallElevation: 1.25, shadow: false } : {}),
     ...(b.placement === 'spatial' ? { shadow: false } : {}),
     createdAt: now, updatedAt: now,

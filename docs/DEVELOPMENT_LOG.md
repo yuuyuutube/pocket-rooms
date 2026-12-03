@@ -1,5 +1,17 @@
 # 開發紀錄
 
+## 2026-12-03｜STAGE 3.5 結構化匯入與素材安全
+
+- `lab/packIO.ts`（純函式，瀏覽器與 CLI 共用）：展開 ZIP、正規化路徑、解析結構化家具檔 / 單一定義、圖片檔頭檢查、逐件驗證並附欄位路徑、重複 ID 分類、需人工檢查項目（錨點在圖外、圖片比例不符、低承載面沒有分層碰撞）、未使用圖片、文字報告。
+- `lab/packStore.ts`：寫入（圖片先解碼、草稿或直接發布、已存在 ID 成為修改草稿、內建 ID 換新、系列一併建立）與單件匯出（處理後圖片 + 原圖）。
+- `lab/LabImport.tsx`：匯入按鈕（檔案 / 資料夾）、拖放 JSON / ZIP、匯入報告對話框、匯出按鈕。
+- `lab/editSafety.ts`：結構性修改判斷、每個房間修改前後的合法性比較、遷移；`LabHooks.beforePublish` 改為回傳發布計畫（新版本 / 另存 / 更新並調整房間）；封存時顯示使用中房間數。
+- `dialogs.choose`：多選項的自繪對話框。
+- AI 委託單的 JSON 範本：有低於頂部的承載面時自動加上層板式碰撞體（測試抓到原本的範本會讓下層被自己的碰撞擋住）。
+- `npm run furniture:validate`（`scripts/furniture-validate.ts`）。
+- 文件：新增 FURNITURE_CREATION_GUIDE.md；FURNITURE_LAB §9、FURNITURE_PACK_FORMAT §0 匯入規則、ARCHITECTURE（lab/ 與 scripts/）、ROOM_ENGINE §6.0.1、README 文件表。
+- 驗證：10 項新測試（範本 + 圖片匯入、缺檔 / SVG / 欄位錯誤路徑、檔案層錯誤、重複 ID、ZIP 與單一定義、比例提示、匯出往返、修改判斷、房間影響與遷移、無害修改），共 120 項；CLI 對範例資料夾輸出正確且結束碼 1；瀏覽器實測拖入 JSON + 圖片 → 報告 → 草稿、匯出往返（含原圖）、無害結構修改只確認、衝突時三選一、「發布為新版本」舊版封存且房間不變、「更新並調整房間」保留全部物品。
+
 ## 2026-12-03｜STAGE 3.4 AI 委託單
 
 - `lab/brief.ts`（純函式）：委託單資料、從家具帶入、各方向畫布與錨點（共用 `referenceImage` 模板）、結構化家具 JSON 範本、交付檔案清單、圖片生成 AI Prompt（英文）、AI Coding Agent Prompt（繁中）、Markdown。

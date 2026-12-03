@@ -135,3 +135,11 @@ STAGE 3 的家具素材生產工具。規格：`docs/stage3.md`。本文件記�
 - **下載**：Markdown（完整委託單）、JSON 範本、單張 PNG，或一次下載 ZIP（`BRIEF.md`、`prompt-image.txt`、`prompt-agent.md`、`furniture.json`、`reference/*.png`）。
 - 所有數字由 `lab/brief.ts` 從引擎常數與 `lab/reference.ts` 計算，和工坊的參考圖共用同一個繪製器；不呼叫任何外部 AI 服務。
 - 委託單 ZIP 是製作委託資料，不是正式素材包。
+
+## 9. 結構化匯入與素材安全（STAGE 3.5 完成）
+
+- **匯入**（收藏庫上方的匯入按鈕：檔案 / ZIP 多選，或整個資料夾；也可把 JSON / ZIP 直接拖進工坊）：`lab/packIO.ts` 讀取並驗證（不執行任何匯入內容，圖片只看檔頭），報告列出成功、失敗、需人工檢查、重複 ID 與每個錯誤的欄位路徑；一件錯誤不影響其他件。`lab/packStore.ts` 把勾選的家具寫入：每張圖先實際解碼再存，預設成為草稿，可選擇直接發布新家具；已存在的 ID 成為該家具的修改草稿，內建 ID 改用新 ID。系列一併建立。
+- **單件匯出**（頂列匯出按鈕）：目前的家具或地板 / 壁紙 + 所有圖片（處理後與原圖）存成 ZIP，再匯入即還原為同一件（同 ID）。
+- **修改安全**（`lab/editSafety.ts` + `LabHooks.beforePublish`）：名稱、標籤、說明等直接更新；占地、高度、碰撞、錨點、承載面、擺放規則、移除方向或變體屬於結構性修改，發布前用引擎的 `validatePlacement` 比對每個房間修改前後的合法性。沒有房間受影響就直接發布；有問題時選擇「發布為新版本」（舊版封存、房間不變）、「另存為新家具」或「更新並調整房間」（方向 / 變體 / 承載面改為最接近的可用值，不刪除任何家具）。
+- **封存**取代刪除：確認對話框會顯示使用中的房間數，封存後房間照常顯示。
+- **Agent 驗證工具**：`npm run furniture:validate -- <資料夾 | furniture.json | ZIP>`（`scripts/furniture-validate.ts`），規則與遊戲匯入相同，有錯誤時結束碼為 1。流程見 [FURNITURE_CREATION_GUIDE.md](FURNITURE_CREATION_GUIDE.md)。

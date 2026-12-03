@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "reference": "vite-node scripts/reference-assets.ts"
+    "reference": "vite-node scripts/reference-assets.ts",
+    "furniture:validate": "vite-node scripts/furniture-validate.ts --"
   },
   "dependencies": {
     "@mdi/js": "^7.4.47",

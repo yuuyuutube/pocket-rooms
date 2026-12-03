@@ -677,6 +677,9 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
 }
 .dialog-msg { margin: 0; font-weight: 700; font-size: 16px; line-height: 1.5; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog-detail { margin: 0; padding: 10px 12px 10px 28px; border-radius: 14px; background: var(--ui-2); font-size: 14px; line-height: 1.6; color: var(--ink-2); max-height: 40vh; overflow-y: auto; }
+.dialog-choices { display: flex; flex-direction: column; gap: 8px; }
+.dialog-choices .tbtn { width: 100%; justify-content: center; }
 
 .toasts {
   position: fixed;

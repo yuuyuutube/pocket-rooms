@@ -131,6 +131,10 @@ screen.y = (x + y) × 24 − z × 48
 
 家具工坊的測試室借用正式的 Studio：`enterSandbox(room, overlay)` 先存好目前房間、換上暫時房間並以 `catalog.setOverlay` 讓未發布的定義可以解析；之後 `saveNow()` 不寫入、最愛 / 最近使用 / 封面不記錄。`exitSandbox()` 還原原本房間與 Undo 紀錄。場景由 `lab/testRoom.ts` 產生，每件都先經過 `validatePlacement`。
 
+## 6.0.1 已發布家具的修改（`lab/editSafety.ts`）
+
+結構性修改（占地、高度、碰撞、錨點、承載面、擺放規則、移除方向或變體）發布前，對每個使用中的房間以 `validatePlacement` 比較修改前後每件物品的合法性，只計算「原本合法、修改後不合法」的物品，避免把既有的重疊算成新問題。遷移（`migrateRoom`）只改寫已不存在的方向（`nearestRotation`）、變體（回到預設）與承載面（改放第一個承載面），不刪除任何物品；引擎本來就會把找不到承載面的小物放在父家具頂部、把不存在的方向畫成最接近的方向，所以未遷移的房間也不會壞掉。
+
 ## 6.1 高度控制（`studio.ts`）
 
 - 狀態：`buildZ`（固定高度平面）、`zSnap`、`heightAuto`（自動貼合）、`ghostZ`（目前預覽的高度）。

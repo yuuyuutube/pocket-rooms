@@ -30,6 +30,7 @@ import { draftsRepo } from '../data/repo';
 import { moveRect, updateSurface } from './spatial';
 import { RotationCompare } from './RotationCompare';
 import { BriefView } from './BriefView';
+import { isPackFile, startImport } from './LabImport';
 import type { LocalRect } from '../model/types';
 
 type Filter = 'all' | 'draft' | 'published' | 'archived';
@@ -176,8 +177,9 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    const f = [...(e.dataTransfer?.files ?? [])][0];
-    if (f) void importInto(f);
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.some(isPackFile)) startImport(files);
+    else if (files[0]) void importInto(files[0]);
   };
 
   // ---- save / publish / duplicate / remove
@@ -197,11 +199,12 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
       const now = Date.now();
       if (work.kind === 'furniture') {
         const d = { ...(value as FurnitureDefinition), updatedAt: now };
-        const ok = await LabHooks.beforePublish(studio, d, work.publishedId);
-        if (!ok) return;
-        const target = ok === true ? d : ok;
+        const plan = await LabHooks.beforePublish(studio, d, work.publishedId);
+        if (!plan) return;
+        const target = plan.def;
         await ensureUserSeries(catalog, target.collectionId);
         await catalog.publish(target);
+        await plan.after?.();
         await discardDraft(work);
         await open(workFromPublished(target));
       } else {
@@ -244,7 +247,8 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
   const archive = async (on: boolean) => {
     if (!work?.publishedId) return;
     if (on) {
-      const ok = await dialogs.confirm({ message: '封存後收藏欄不再顯示這件家具；已經布置的房間不受影響，隨時可以取消封存', ok: '封存' });
+      const n = work.kind === 'furniture' ? await LabHooks.usage(studio, work.publishedId) : 0;
+      const ok = await dialogs.confirm({ message: `${n ? `${n} 個房間正在使用。` : ''}封存後收藏欄不再顯示；已經布置的房間不受影響，隨時可以取消封存`, ok: '封存' });
       if (!ok) return;
     }
     if (work.kind === 'furniture') await catalog.setArchived(work.publishedId, on);
@@ -327,7 +331,7 @@ export function LabApp({ studio, onClose }: { studio: Studio; onClose: () => voi
                 ? <IconButton icon={I.mdiArchiveArrowUpOutline} label="取消封存" onClick={() => archive(false)} />
                 : <IconButton icon={I.mdiArchiveOutline} label="封存（從收藏欄隱藏）" onClick={() => archive(true)} />
             )}
-            <LabHooks.ExportButton work={work} />
+            <LabHooks.ExportButton studio={studio} work={work} />
             <button type="button" class="tbtn tone-accent lab-publish" disabled={busy || (work.saved && !work.isDraft && !!work.publishedId)} onClick={publish}>
               <Icon path={I.mdiPublish} size={20} />
               <span>發布</span>

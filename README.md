@@ -64,7 +64,9 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 | [docs/ROOM_ENGINE.md](docs/ROOM_ENGINE.md) | 座標系統、放置規則、堆疊、碰撞、排序 |
 | [docs/FURNITURE_SCHEMA.md](docs/FURNITURE_SCHEMA.md) | 家具 / 房間資料格式 |
 | [docs/FURNITURE_ART_GUIDELINE.md](docs/FURNITURE_ART_GUIDELINE.md) | 家具美術規範、如何製作新家具 |
-| [docs/FURNITURE_PACK_FORMAT.md](docs/FURNITURE_PACK_FORMAT.md) | 家具素材包與備份格式（STAGE 3/4 規格） |
+| [docs/FURNITURE_LAB.md](docs/FURNITURE_LAB.md) | 家具工坊：功能、資料流、各子階段說明 |
+| [docs/FURNITURE_CREATION_GUIDE.md](docs/FURNITURE_CREATION_GUIDE.md) | 新增家具的三種流程、AI Agent 交付規則、驗證與匯入 |
+| [docs/FURNITURE_PACK_FORMAT.md](docs/FURNITURE_PACK_FORMAT.md) | 結構化家具檔（STAGE 3）與素材包 / 備份格式（STAGE 4） |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 長期開發計畫 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 目前進度、已知問題、交接注意事項 |
 
