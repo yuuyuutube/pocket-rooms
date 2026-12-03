@@ -21,6 +21,7 @@ import { prefs, roomsRepo, type RoomMeta } from '../data/repo';
 import { kvGet, kvSet } from '../data/db';
 import type { Highlight, RoomScene } from '../render/scene';
 import { exteriorById } from '../content/exteriors';
+import { GROUP_REASON_TEXT, closureOf, duplicateGroup, rootsOf, transformGroup, type GroupProblem, type GroupResult } from '../engine/group';
 
 export type Mode = 'edit' | 'view';
 export type FloorBrush = 'brush' | 'rect' | 'fill';
@@ -60,7 +61,17 @@ export interface StudioState {
   heightAuto: boolean;
   /** Height of the spatial ghost currently shown (null when none). */
   ghostZ: number | null;
+  /** STAGE 4.4 multi-selection (2+ items; `selection` is null while it is set). */
+  group: string[];
+  /** Touch-friendly multi-select: taps add / remove, drags draw a selection box. */
+  boxSelect: boolean;
+  /** Box select by the items' screen projection or by their floor position. */
+  marqueeMode: 'screen' | 'ground';
+  /** Everything under the pointer at the last pick, front-most first (overlap list). */
+  stack: string[];
 }
+
+export type Marquee = { x0: number; y0: number; x1: number; y1: number };
 
 export interface UiBridge {
   confirm(opts: { message: string; ok: string; danger?: boolean }): Promise<boolean>;
@@ -75,12 +86,15 @@ const META_KEYS = ['categoryId', 'tags', 'favorite', 'archived', 'camera', 'last
 export const MAX_SNAPSHOTS = 20;
 
 type Drag =
-  | { kind: 'pending'; id: string; start: Vec2; hits: string[]; wasSelected: boolean }
+  | { kind: 'pending'; id: string; start: Vec2; hits: string[]; wasSelected: boolean; multi: boolean; groupSet?: string[] }
+  | { kind: 'marquee'; start: Vec2; cur: Vec2; additive: boolean; inside: string[] }
+  | { kind: 'groupMove'; ids: string[]; startRoom: RoomData; start: Vec2; step: number; key: string; result?: GroupResult }
   | { kind: 'move'; rootId: string; ids: Set<string>; base: ResolvedMap; startRoom: RoomData; rotation: Rotation; grab: Vec2; target?: DropTarget; valid: boolean; z0: number }
   | { kind: 'place'; pressed: boolean; target?: DropTarget; valid: boolean; instId: string }
   | { kind: 'paint'; start: [number, number]; cells: Map<string, [number, number]>; last?: [number, number] };
 
 const DRAG_START_PX = 6;
+const NO_IDS: Set<string> = new Set();
 
 export class Studio {
   state: StudioState;
@@ -88,7 +102,7 @@ export class Studio {
   private listeners = new Set<() => void>();
   private drag?: Drag;
   /** Room currently displayed (committed room or a live preview). */
-  private display?: { room: RoomData; resolved: ResolvedMap; ghost: Set<string>; valid: boolean; highlights: Highlight[] };
+  private display?: { room: RoomData; resolved: ResolvedMap; ghost: Set<string>; valid: boolean; highlights: Highlight[]; marquee?: Marquee; group?: string[] };
   private resolvedCache?: { room: RoomData; map: ResolvedMap };
   private saveTimer?: number;
   private hoverPoint?: Vec2;
@@ -98,6 +112,7 @@ export class Studio {
       room, mode: 'edit', tool: { kind: 'select' }, selection: null, canUndo: false, canRedo: false,
       save: 'saved', rooms: [], favorites: [], recents: [], showGrid: true, photo: false, dragging: false, bump: 0, viewTick: 0,
       buildZ: 0, zSnap: ENGINE.zSnapDefault, heightAuto: true, ghostZ: null, sandbox: null,
+      group: [], boxSelect: false, marqueeMode: 'screen', stack: [],
     };
   }
 
@@ -127,6 +142,7 @@ export class Studio {
   renderScene() {
     const d = this.display;
     const room = d?.room ?? this.state.room;
+    const editing = this.state.mode === 'edit' && !this.state.photo;
     this.scene.update({
       room,
       resolved: d?.resolved ?? this.resolved(),
@@ -136,6 +152,8 @@ export class Studio {
       ghostValid: d?.valid ?? true,
       highlights: d?.highlights ?? [],
       buildPlane: this.buildPlane(),
+      group: editing ? new Set(d?.group ?? this.state.group) : undefined,
+      marquee: d?.marquee,
     });
   }
 
@@ -186,9 +204,11 @@ export class Studio {
     const prev = this.state.room;
     this.history.push(prev);
     next = { ...next, updatedAt: Date.now() };
-    const sel = opts.keepSelection !== false && this.state.selection && next.furnitureInstances.some((i) => i.instanceId === this.state.selection) ? this.state.selection : null;
+    const keep = opts.keepSelection !== false;
+    const sel = keep && this.state.selection && next.furnitureInstances.some((i) => i.instanceId === this.state.selection) ? this.state.selection : null;
+    const group = keep ? this.existing(next, this.state.group) : [];
     this.display = undefined;
-    this.set({ room: next, selection: sel, canUndo: this.history.canUndo, canRedo: this.history.canRedo, save: 'dirty' });
+    this.set({ room: next, selection: sel, group: group.length > 1 ? group : [], canUndo: this.history.canUndo, canRedo: this.history.canRedo, save: 'dirty' });
     this.scheduleSave();
   }
 
@@ -236,12 +256,12 @@ export class Studio {
   // ------------------------------------------------------------------ modes & tools
   setMode(mode: Mode) {
     this.cancel();
-    this.set({ mode, tool: { kind: 'select' }, selection: mode === 'view' ? null : this.state.selection });
+    this.set({ mode, tool: { kind: 'select' }, selection: mode === 'view' ? null : this.state.selection, group: mode === 'view' ? [] : this.state.group });
   }
 
   setPhoto(photo: boolean) {
     this.cancel();
-    this.set({ photo, selection: null, tool: { kind: 'select' } });
+    this.set({ photo, selection: null, group: [], tool: { kind: 'select' } });
   }
 
   toggleGrid() {
@@ -250,7 +270,7 @@ export class Studio {
 
   setTool(tool: Tool) {
     this.cancel();
-    this.set({ tool, selection: tool.kind === 'select' ? this.state.selection : null });
+    this.set({ tool, selection: tool.kind === 'select' ? this.state.selection : null, group: tool.kind === 'select' ? this.state.group : [] });
     if (tool.kind === 'place' && this.hoverPoint) this.hover(this.hoverPoint);
   }
 
@@ -299,7 +319,7 @@ export class Studio {
   }
 
   select(id: string | null) {
-    this.set({ selection: id });
+    this.set({ selection: id, group: [] });
   }
 
   /** Esc: cancel the current gesture, then the current tool, then the selection. */
@@ -319,7 +339,7 @@ export class Studio {
     const hoverGhost = this.drag?.kind === 'place' && !this.drag.pressed;
     if (!hoverGhost && this.cancel()) return;
     if (this.state.tool.kind !== 'select') return this.setTool({ kind: 'select' });
-    if (this.state.selection) this.select(null);
+    if (this.state.selection || this.state.group.length) this.select(null);
   }
 
   // ------------------------------------------------------------------ history
@@ -328,7 +348,7 @@ export class Studio {
     const undone = this.history.undo(this.state.room);
     if (!undone) return;
     const prev = this.keepMeta(undone);
-    this.set({ room: prev, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(prev), save: 'dirty' });
+    this.set({ room: prev, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(prev), group: this.keepGroup(prev), save: 'dirty' });
     this.scheduleSave();
   }
 
@@ -337,7 +357,7 @@ export class Studio {
     const redone = this.history.redo(this.state.room);
     if (!redone) return;
     const next = this.keepMeta(redone);
-    this.set({ room: next, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(next), save: 'dirty' });
+    this.set({ room: next, canUndo: this.history.canUndo, canRedo: this.history.canRedo, selection: this.keepSel(next), group: this.keepGroup(next), save: 'dirty' });
     this.scheduleSave();
   }
 
@@ -357,9 +377,20 @@ export class Studio {
     return s && room.furnitureInstances.some((i) => i.instanceId === s) ? s : null;
   }
 
+  private keepGroup(room: RoomData) {
+    const g = this.existing(room, this.state.group);
+    return g.length > 1 ? g : [];
+  }
+
+  private existing(room: RoomData, ids: string[]) {
+    if (!ids.length) return ids;
+    const has = new Set(room.furnitureInstances.map((i) => i.instanceId));
+    return ids.filter((id) => has.has(id));
+  }
+
   // ------------------------------------------------------------------ pointer input
   /** Returns 'pan' when the gesture should move the camera instead. */
-  pointerDown(p: Vec2, info: { touch: boolean }): 'drag' | 'pan' {
+  pointerDown(p: Vec2, info: { touch: boolean; shift?: boolean }): 'drag' | 'pan' {
     if (this.state.mode === 'view' || this.state.photo) return 'pan';
     const tool = this.state.tool;
     if (tool.kind === 'place') {
@@ -384,13 +415,26 @@ export class Studio {
       this.commit(setWallpaper(this.state.room, side, tool.material));
       return 'drag';
     }
-    const hits = this.scene.pickAll(p);
-    if (!hits.length) return 'pan';
+    const hits = this.scene.pickAll(p).filter((h) => !this.hiddenIds().has(h));
+    const multi = !!info.shift || this.state.boxSelect;
+    if (!hits.length) {
+      if (!multi) return 'pan';
+      this.drag = { kind: 'marquee', start: p, cur: p, additive: true, inside: [] };
+      return 'drag';
+    }
+    const group = this.state.group;
+    const inGroup = hits.find((h) => group.includes(h));
+    if (inGroup) {
+      // pressing on the multi-selection drags all of it (a click picks one item / toggles it off)
+      this.drag = { kind: 'pending', id: inGroup, start: p, hits, wasSelected: true, multi, groupSet: group };
+      return 'drag';
+    }
     // pressing on the current selection drags it even when something else is drawn on top
     const sel = this.state.selection;
     const wasSelected = !!sel && hits.includes(sel);
-    this.drag = { kind: 'pending', id: wasSelected ? sel! : hits[0], start: p, hits, wasSelected };
-    void info;
+    const id = wasSelected ? sel! : hits[0];
+    const set = this.groupSetOf(id);
+    this.drag = { kind: 'pending', id, start: p, hits, wasSelected, multi, groupSet: !multi && !wasSelected && set.length > 1 ? set : undefined };
     return 'drag';
   }
 
@@ -399,10 +443,23 @@ export class Studio {
     if (!d) return;
     if (d.kind === 'pending') {
       if (clientDist < DRAG_START_PX) return;
-      this.beginMove(d.id, d.start);
-      this.updateMove(p);
+      if (d.groupSet) {
+        this.beginGroupMove(d.groupSet, d.start);
+        this.updateGroupMove(p);
+      } else if (d.multi) {
+        this.drag = { kind: 'marquee', start: d.start, cur: p, additive: true, inside: [] };
+        this.updateMarquee(p);
+      } else {
+        this.beginMove(d.id, d.start);
+        this.updateMove(p);
+      }
       return;
     }
+    if (d.kind === 'marquee') {
+      if (clientDist >= DRAG_START_PX) this.updateMarquee(p);
+      return;
+    }
+    if (d.kind === 'groupMove') return this.updateGroupMove(p);
     if (d.kind === 'move') this.updateMove(p);
     else if (d.kind === 'place') this.updatePlace(p);
     else if (d.kind === 'paint') {
@@ -416,11 +473,29 @@ export class Studio {
     if (!d) return;
     if (d.kind === 'pending') {
       this.drag = undefined;
+      if (d.multi) return this.toggleSelected(d.id);
+      this.state = { ...this.state, stack: d.hits };
+      // a player group selects as a whole; a click inside a multi-selection picks that one item
+      if (d.groupSet && !this.state.group.length) return this.setSelection(d.groupSet);
+      if (d.groupSet) return this.select(d.id);
       // clicking the selection again cycles through everything stacked under the pointer
       if (d.wasSelected && d.hits.length > 1) {
         const i = d.hits.indexOf(d.id);
         this.select(d.hits[(i + 1) % d.hits.length]);
       } else this.select(d.id);
+      return;
+    }
+    if (d.kind === 'marquee') {
+      this.drag = undefined;
+      this.display = undefined;
+      const base = d.additive ? this.selectionIds() : [];
+      this.state = { ...this.state, dragging: false };
+      this.setSelection([...base, ...d.inside]);
+      return;
+    }
+    if (d.kind === 'groupMove') {
+      this.updateGroupMove(p);
+      this.finishGroupMove();
       return;
     }
     if (d.kind === 'move') {
@@ -720,6 +795,7 @@ export class Studio {
   rotateSelected() {
     if (this.rotateDrag()) return;
     if (this.state.tool.kind === 'place') return this.rotatePlacing();
+    if (this.state.group.length) return this.transformSelection({ turns: 1 });
     const r = this.selected();
     if (!r) return;
     const room = this.state.room;
@@ -765,6 +841,7 @@ export class Studio {
   }
 
   duplicateSelected() {
+    if (this.state.group.length) return this.duplicateSelection();
     const r = this.selected();
     if (!r) return;
     const room = this.state.room;
@@ -831,6 +908,7 @@ export class Studio {
   }
 
   async deleteSelected() {
+    if (this.state.group.length) return this.deleteSelection();
     const r = this.selected();
     if (!r) return;
     const room = this.state.room;
@@ -840,6 +918,246 @@ export class Studio {
       if (!ok) return;
     }
     this.commit(removeInstances(room, [r.inst.instanceId]), { keepSelection: false });
+  }
+
+  // ------------------------------------------------------------------ multi-selection (STAGE 4.4)
+  /** Items hidden by the height tools: not drawn, not pickable, not box-selected. */
+  hiddenIds(): Set<string> {
+    return NO_IDS;
+  }
+
+  /** Everything selected right now (single or multi). */
+  selectionIds(): string[] {
+    return this.state.group.length ? this.state.group : this.state.selection ? [this.state.selection] : [];
+  }
+
+  /** Selects exactly these items (deduplicated, existing only): 0 → none, 1 → single, 2+ → multi. */
+  setSelection(ids: string[]) {
+    const uniq = this.existing(this.state.room, [...new Set(ids)]);
+    if (uniq.length <= 1) this.set({ selection: uniq[0] ?? null, group: [] });
+    else this.set({ selection: null, group: uniq });
+  }
+
+  /** The player group an item belongs to (itself when ungrouped). */
+  groupSetOf(id: string): string[] {
+    const g = this.state.room.furnitureInstances.find((i) => i.instanceId === id)?.groupId;
+    return g ? this.state.room.furnitureInstances.filter((i) => i.groupId === g).map((i) => i.instanceId) : [id];
+  }
+
+  /** Shift-click / box-select tap: adds or removes the item (with its player group). */
+  toggleSelected(id: string) {
+    const cur = this.selectionIds();
+    const set = this.groupSetOf(id);
+    const on = set.every((x) => cur.includes(x));
+    this.setSelection(on ? cur.filter((x) => !set.includes(x)) : [...cur, ...set]);
+  }
+
+  setBoxSelect(on: boolean) {
+    this.cancel();
+    this.set({ boxSelect: on, tool: on ? { kind: 'select' } : this.state.tool });
+  }
+
+  setMarqueeMode(m: 'screen' | 'ground') {
+    this.set({ marqueeMode: m });
+  }
+
+  /** Items inside a world-space rectangle (screen projection or floor position, see marqueeMode). */
+  marqueeIds(m: Marquee, mode = this.state.marqueeMode): string[] {
+    const x0 = Math.min(m.x0, m.x1), x1 = Math.max(m.x0, m.x1), y0 = Math.min(m.y0, m.y1), y1 = Math.max(m.y0, m.y1);
+    const inside = (p: Vec2) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+    const hidden = this.hiddenIds();
+    const out: string[] = [];
+    for (const r of this.resolved().values()) {
+      if (hidden.has(r.inst.instanceId)) continue;
+      const b = r.box;
+      if (mode === 'ground') {
+        if (inside(gridToScreen((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0))) out.push(r.inst.instanceId);
+        continue;
+      }
+      const corners = [gridToScreen(b.x0, b.y0, b.z1), gridToScreen(b.x1, b.y0, b.z0), gridToScreen(b.x0, b.y1, b.z0), gridToScreen(b.x1, b.y1, b.z0), gridToScreen(b.x1, b.y0, b.z1), gridToScreen(b.x0, b.y1, b.z1)];
+      if (corners.every(inside)) out.push(r.inst.instanceId);
+    }
+    return out;
+  }
+
+  private updateMarquee(p: Vec2) {
+    const d = this.drag;
+    if (d?.kind !== 'marquee') return;
+    d.cur = p;
+    const m = { x0: d.start.x, y0: d.start.y, x1: p.x, y1: p.y };
+    d.inside = this.marqueeIds(m);
+    const base = d.additive ? this.selectionIds() : [];
+    this.display = { room: this.state.room, resolved: this.resolved(), ghost: new Set(), valid: true, highlights: [], marquee: m, group: [...new Set([...base, ...d.inside])] };
+    this.state = { ...this.state, dragging: true };
+    this.emit();
+  }
+
+  private beginGroupMove(ids: string[], start: Vec2) {
+    const room = this.state.room;
+    const res = this.resolved();
+    const roots = rootsOf(room, closureOf(room, ids)).map((i) => res.get(i.instanceId)).filter((r): r is ResolvedInstance => !!r);
+    const whole = roots.every((r) => [r.box.x0, r.box.y0, r.box.x1, r.box.y1].every((v) => Math.abs(v - Math.round(v)) < 1e-6));
+    this.drag = { kind: 'groupMove', ids, startRoom: room, start, step: whole ? 1 : ENGINE.subGrid, key: '' };
+    this.state = { ...this.state, group: ids.length > 1 ? ids : this.state.group, selection: ids.length > 1 ? null : this.state.selection, dragging: true };
+  }
+
+  private updateGroupMove(p: Vec2) {
+    const d = this.drag;
+    if (d?.kind !== 'groupMove') return;
+    const a = screenToGrid(d.start.x, d.start.y, 0);
+    const b = screenToGrid(p.x, p.y, 0);
+    const dx = Math.round((b.x - a.x) / d.step) * d.step;
+    const dy = Math.round((b.y - a.y) / d.step) * d.step;
+    const key = `${dx},${dy}`;
+    if (key === d.key) return;
+    d.key = key;
+    const r = transformGroup(d.startRoom, this.catalog, d.ids, { dx, dy });
+    d.result = r;
+    this.showGroupPreview(r);
+  }
+
+  private showGroupPreview(r: GroupResult) {
+    const resolved = resolveRoom(r.room, this.catalog);
+    const bad = new Set(r.problems.map((x) => x.id));
+    const highlights: Highlight[] = [];
+    for (const i of rootsOf(r.room, r.moved)) {
+      const c = resolved.get(i.instanceId);
+      if (!c) continue;
+      const valid = r.ok || !bad.has(i.instanceId);
+      if (c.wall) highlights.push({ kind: 'wall', wall: c.wall, box: c.box, valid });
+      else highlights.push({ kind: 'box', box: c.box, valid, spatial: c.spatial });
+    }
+    for (const id of bad) {
+      const c = resolved.get(id);
+      if (c && c.parentId && r.moved.has(id)) highlights.push({ kind: 'box', box: c.box, valid: false });
+    }
+    this.display = { room: r.room, resolved, ghost: r.moved, valid: r.ok, highlights, group: [] };
+    this.state = { ...this.state, dragging: true, ghostZ: null };
+    this.emit();
+  }
+
+  private finishGroupMove() {
+    const d = this.drag;
+    if (d?.kind !== 'groupMove') return;
+    this.drag = undefined;
+    this.display = undefined;
+    this.state = { ...this.state, dragging: false, ghostZ: null };
+    const r = d.result;
+    if (!r || d.key === '0,0') return this.emit();
+    if (!r.ok) {
+      this.explain(r.problems);
+      return this.bumpIt();
+    }
+    this.commit(r.room);
+  }
+
+  /** Explains why a group operation was refused (which item, why). Nothing is dropped silently. */
+  private explain(problems: GroupProblem[]) {
+    if (!problems.length) return;
+    const room = this.state.room;
+    const name = (id: string) => {
+      const inst = room.furnitureInstances.find((i) => i.instanceId === id);
+      return (inst && this.catalog.get(inst.furnitureId)?.name) || '家具';
+    };
+    const first = problems[0];
+    const more = problems.length > 1 ? ` 等 ${problems.length} 件` : '';
+    this.ui.toast(`${name(first.id)}${more}：${GROUP_REASON_TEXT[first.reason]}`);
+  }
+
+  /** Moves / turns / raises the whole selection as one undo step. */
+  transformSelection(t: { dx?: number; dy?: number; dz?: number; turns?: number }) {
+    const ids = this.selectionIds();
+    if (!ids.length) return;
+    const r = transformGroup(this.state.room, this.catalog, ids, t);
+    if (!r.ok) {
+      this.explain(r.problems);
+      return this.bumpIt();
+    }
+    this.commit(r.room);
+  }
+
+  duplicateSelection() {
+    const ids = this.selectionIds();
+    if (!ids.length) return;
+    const r = duplicateGroup(this.state.room, this.catalog, ids);
+    if (!r) {
+      this.ui.toast('附近沒有空間放下整組複本');
+      return this.bumpIt();
+    }
+    const roots = rootsOf(r.room, new Set(r.ids)).map((i) => i.instanceId);
+    this.commit(r.room, { keepSelection: false });
+    this.setSelection(roots.length > 1 ? roots : r.ids.slice(0, 1));
+  }
+
+  async deleteSelection() {
+    const ids = this.selectionIds();
+    if (!ids.length) return;
+    const room = this.state.room;
+    const all = closureOf(room, ids);
+    const ok = await this.ui.confirm({ message: `收回選取的 ${all.size} 件家具？`, ok: '收回', danger: true });
+    if (!ok) return;
+    this.commit(removeInstances(room, [...all]), { keepSelection: false });
+  }
+
+  /** The player group shared by every selected item, if any. */
+  selectionGroupId(): string | undefined {
+    const ids = this.selectionIds();
+    const room = this.state.room;
+    const gs = new Set(ids.map((id) => room.furnitureInstances.find((i) => i.instanceId === id)?.groupId));
+    const g = gs.size === 1 ? [...gs][0] : undefined;
+    return g && room.furnitureInstances.filter((i) => i.groupId === g).length === ids.length ? g : undefined;
+  }
+
+  /** Groups the selection: later a click on any member selects all of them. One undo step. */
+  makeGroup() {
+    const ids = new Set(this.selectionIds());
+    if (ids.size < 2) return;
+    const g = newId('grp');
+    const room = this.state.room;
+    this.commit({ ...room, furnitureInstances: room.furnitureInstances.map((i) => (ids.has(i.instanceId) ? { ...i, groupId: g } : i)) });
+  }
+
+  ungroup() {
+    const room = this.state.room;
+    const ids = new Set(this.selectionIds());
+    const gs = new Set(room.furnitureInstances.filter((i) => ids.has(i.instanceId) && i.groupId).map((i) => i.groupId));
+    if (!gs.size) return;
+    this.commit({
+      ...room,
+      furnitureInstances: room.furnitureInstances.map((i) => {
+        if (!i.groupId || !gs.has(i.groupId)) return i;
+        const { groupId: _drop, ...rest } = i;
+        void _drop;
+        return rest;
+      }),
+    });
+  }
+
+  /** Adds every item of the same furniture as the selection. */
+  selectSameType() {
+    const room = this.state.room;
+    const ids = new Set(this.selectionIds());
+    const types = new Set(room.furnitureInstances.filter((i) => ids.has(i.instanceId)).map((i) => i.furnitureId));
+    const hidden = this.hiddenIds();
+    this.setSelection(room.furnitureInstances.filter((i) => types.has(i.furnitureId) && !hidden.has(i.instanceId)).map((i) => i.instanceId));
+  }
+
+  /** Adds every item standing at the same height as a selected one. */
+  selectSameHeight() {
+    const res = this.resolved();
+    const zs = this.selectionIds().map((id) => res.get(id)?.box.z0).filter((z): z is number => z !== undefined);
+    const hidden = this.hiddenIds();
+    this.setSelection([...res.values()].filter((r) => !hidden.has(r.inst.instanceId) && zs.some((z) => Math.abs(r.box.z0 - z) < 1e-3)).map((r) => r.inst.instanceId));
+  }
+
+  /** Adds everything the selection carries. */
+  selectWithChildren() {
+    this.setSelection([...closureOf(this.state.room, this.selectionIds())]);
+  }
+
+  selectAll() {
+    const hidden = this.hiddenIds();
+    this.setSelection(this.state.room.furnitureInstances.map((i) => i.instanceId).filter((id) => !hidden.has(id)));
   }
 
   // ------------------------------------------------------------------ spatial height
@@ -893,6 +1211,7 @@ export class Studio {
 
   /** Raise (+1) or lower (-1) the placing height or the selected spatial item by one snap step. */
   nudgeHeight(dir: 1 | -1) {
+    if (this.state.group.length && this.state.tool.kind === 'select') return this.transformSelection({ dz: dir * this.state.zSnap });
     const target = this.heightTarget();
     if (target === 'place') {
       const from = this.state.heightAuto ? (this.state.ghostZ ?? this.state.buildZ) : this.state.buildZ;
@@ -990,7 +1309,7 @@ export class Studio {
     this.history.clear();
     this.resolvedCache = undefined;
     this.savedCamera = room.camera;
-    this.set({ room, selection: null, tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved' });
+    this.set({ room, selection: null, group: [], stack: [], tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved' });
     this.restoreView();
     void prefs.setLastRoom(room.id);
   }
@@ -1216,7 +1535,7 @@ export class Studio {
     this.history = new History();
     this.display = undefined;
     this.resolvedCache = undefined;
-    this.set({ room, sandbox: { scene }, selection: null, tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved', photo: false, mode: 'edit' });
+    this.set({ room, sandbox: { scene }, selection: null, group: [], stack: [], tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved', photo: false, mode: 'edit' });
     this.fitView();
   }
 
@@ -1229,7 +1548,7 @@ export class Studio {
     this.history = prev.history;
     this.display = undefined;
     this.resolvedCache = undefined;
-    this.set({ room: prev.room, sandbox: null, selection: null, tool: { kind: 'select' }, canUndo: this.history.canUndo, canRedo: this.history.canRedo, save: 'saved', photo: false });
+    this.set({ room: prev.room, sandbox: null, selection: null, group: [], stack: [], tool: { kind: 'select' }, canUndo: this.history.canUndo, canRedo: this.history.canRedo, save: 'saved', photo: false });
     this.fitView();
   }
 

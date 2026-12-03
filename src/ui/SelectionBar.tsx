@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useDismiss, useStudio, useViewport } from './hooks';
 import { Icon, IconButton, swatchStyle } from './components/controls';
 import * as I from './icons';
+import { SelList, SelectMore } from './GroupBar';
 
 export function SelectionBar() {
   const [s, studio] = useStudio();
@@ -10,6 +11,9 @@ export function SelectionBar() {
   const ref = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState(false);
   const infoRef = useRef<HTMLDivElement>(null);
+  const [pop, setPop] = useState<'stack' | 'more' | null>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  useDismiss(!!pop, popRef, () => setPop(null), ref);
   const [shake, setShake] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useDismiss(info, infoRef, () => setInfo(false));
@@ -20,7 +24,7 @@ export function SelectionBar() {
     const t = setTimeout(() => setShake(false), 380);
     return () => clearTimeout(t);
   }, [s.bump]);
-  useEffect(() => setInfo(false), [s.selection]);
+  useEffect(() => { setInfo(false); setPop(null); }, [s.selection]);
   useEffect(() => {
     const el = ref.current;
     if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
@@ -63,6 +67,17 @@ export function SelectionBar() {
           ))}
         </div>
       )}
+      {pop && (
+        <div class="popover bar-pop sel-pop" ref={popRef}>
+          {pop === 'stack'
+            ? <SelList ids={s.stack} current={s.selection} onPick={(id) => studio.select(id)} />
+            : <SelectMore onDone={() => setPop(null)} />}
+        </div>
+      )}
+      {s.stack.length > 1 && s.stack.includes(sel.inst.instanceId) && (
+        <IconButton icon={I.mdiLayersOutline} label="重疊在這裡的家具" active={pop === 'stack'} onClick={() => setPop(pop === 'stack' ? null : 'stack')} />
+      )}
+      <IconButton icon={I.mdiPlusBoxMultipleOutline} label="選取更多" active={pop === 'more'} onClick={() => setPop(pop === 'more' ? null : 'more')} />
       <IconButton icon={fav ? I.mdiHeart : I.mdiHeartOutline} label={fav ? '取消最愛' : '加入最愛'} active={fav} onClick={() => studio.toggleFavorite(sel.def.id)} />
       <div class="pop-anchor" ref={infoRef}>
         <IconButton icon={I.mdiInformationOutline} label="資訊" active={info} onClick={() => setInfo(!info)} />

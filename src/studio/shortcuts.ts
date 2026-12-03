@@ -40,6 +40,17 @@ export function installShortcuts(studio: Studio, input: InputController, isBlock
       if (studio.state.mode === 'edit') studio.duplicateSelected();
       return;
     }
+    if (mod && k === 'a' && studio.state.mode === 'edit' && !studio.state.photo) {
+      e.preventDefault();
+      studio.selectAll();
+      return;
+    }
+    if (mod && k === 'g' && studio.state.mode === 'edit' && !studio.state.photo) {
+      e.preventDefault();
+      if (e.shiftKey) studio.ungroup();
+      else studio.makeGroup();
+      return;
+    }
     if (mod || e.altKey) return;
     if (studio.state.mode !== 'edit' || studio.state.photo) {
       if (k === 'escape' && studio.state.photo) studio.setPhoto(false);

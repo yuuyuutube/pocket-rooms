@@ -22,6 +22,7 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 - 家具定義 → 圖片（`art.views[n].assetId`、`source` 原圖）、系列（`collectionId`）。
 - 系列 → 封面（`cover`，`assets`）、示範房間（`demoRoom`）、成員（`items`，家具 id；找不到的 id 只是不顯示）。
 - `kv.furnitureMeta` → 家具 id。
+- 房間內 `FurnitureInstance.groupId`（STAGE 4.4，選填）只是同一房間內的群組標記，不引用其他資料；不合法的值在 `sanitizeInstance` 丟棄，舊房間不需要遷移。
 - `kv.installedPacks` → 家具 id、地板 / 壁紙 id、房間 id、系列 id、封面 asset；找不到的本地 id 只表示那件已不存在（比對時視為新家具），讀取時經過 `sanitizeInstalled`。
 - 素材 → 圖片（`assetId`、`source`）。
 - 草稿 → 圖片、對應的已發布 id。

@@ -35,6 +35,7 @@ export function sanitizeInstance(v: unknown): FurnitureInstance | undefined {
     out.localPosition = { x: num(lp.x, 0.5), y: num(lp.y, 0.5) };
   }
   if (isObj(v.customState)) out.customState = JSON.parse(JSON.stringify(v.customState));
+  if (typeof v.groupId === 'string' && ID_RE.test(v.groupId)) out.groupId = v.groupId;
   return out;
 }
 

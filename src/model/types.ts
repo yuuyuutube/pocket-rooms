@@ -253,6 +253,8 @@ export interface FurnitureInstance {
   /** Stacked items: child footprint centre in the parent's local un-rotated frame. */
   localPosition?: { x: number; y: number };
   customState?: Record<string, unknown>;
+  /** STAGE 4.4: items grouped by the player select together. Absent = not grouped. */
+  groupId?: string;
 }
 
 export interface WallSideData {

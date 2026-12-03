@@ -40,6 +40,10 @@ export interface SceneInput {
   hidden?: Set<string>;
   /** Height of the fixed build plane to show as a grid (null / undefined: none). */
   buildPlane?: number | null;
+  /** STAGE 4.4 multi-selection: every member gets the selection outline. */
+  group?: Set<string>;
+  /** Selection box being drawn (world coordinates). */
+  marquee?: { x0: number; y0: number; x1: number; y1: number };
 }
 
 interface ItemView {
@@ -409,8 +413,7 @@ export class RoomScene {
         o.poly(pts.flatMap((p) => [p.x, p.y])).fill({ color, alpha: 0.18 }).stroke({ width: 2, color, alpha: 0.85 });
       }
     }
-    const sel = input.selection ? input.resolved.get(input.selection) : undefined;
-    if (sel && !input.ghostIds.has(sel.inst.instanceId)) {
+    const outline = (sel: ResolvedInstance, fill: number) => {
       const b = sel.box;
       if (sel.wall) {
         const pts = sel.wall === 'right'
@@ -421,8 +424,22 @@ export class RoomScene {
         if (sel.spatial) this.drawGuides(b, ACCENT);
         const g = sel.box.z0 > 0.01 ? o : f;
         diamond(g, b, b.z0);
-        g.fill({ color: ACCENT, alpha: 0.16 }).stroke({ width: 2.5, color: ACCENT, alpha: 0.95 });
+        g.fill({ color: ACCENT, alpha: fill }).stroke({ width: 2.5, color: ACCENT, alpha: 0.95 });
       }
+    };
+    const sel = input.selection ? input.resolved.get(input.selection) : undefined;
+    if (sel && !input.ghostIds.has(sel.inst.instanceId)) outline(sel, 0.16);
+    if (input.group?.size) {
+      for (const id of input.group) {
+        const r = input.resolved.get(id);
+        if (r && !input.ghostIds.has(id) && !input.hidden?.has(id)) outline(r, 0.1);
+      }
+    }
+    if (input.marquee) {
+      const m = input.marquee;
+      const x = Math.min(m.x0, m.x1), y = Math.min(m.y0, m.y1);
+      const w = Math.abs(m.x1 - m.x0), h = Math.abs(m.y1 - m.y0);
+      o.rect(x, y, w, h).fill({ color: ACCENT, alpha: 0.08 }).stroke({ width: 1.5 / this.zoom, color: ACCENT, alpha: 0.9 });
     }
     if (input.buildPlane != null && input.buildPlane > 0.001) this.drawBuildPlane(input.room, input.buildPlane);
   }

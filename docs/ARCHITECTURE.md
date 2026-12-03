@@ -19,6 +19,7 @@ src/
     resolve.ts     把房間的 instance 解析成世界座標 box（處理父子、孤兒、循環、空間物件高度）
     placement.ts   放置驗證（模式規則 + 一次三維碰撞）、吸附、承載面 / 地板 / 牆面 / 高度平面 / 貼面目標
     depthSort.ts   拓樸排序的前後遮擋
+    group.ts       多選 / 整組操作：根與閉包、整組移動 / 旋轉 / 升降（整組驗證、逐件原因）、整組複製
   model/       資料格式與不可變操作
     types.ts       所有持久化型別 + SCHEMA_VERSION
     room.ts        createRoom、增刪家具、子樹複製、resize、History(undo/redo)
@@ -137,5 +138,7 @@ public/packs/little-workshop/  範例結構化家具檔（furniture.json + image
 | `studio/studio.ts` | `buildZ` / `zSnap` / `heightAuto` / `ghostZ`；`nudgeHeight`、`moveSelectedTo`；點選循環 |
 | `render/scene.ts` | 懸空不畫陰影、地面投影與導引線、高度平面格線、`pickAll`、`fit` 含高建築 |
 | `ui/HeightPanel.tsx` | 升高 / 降低、刻度軌道（滑鼠與觸控）、吸附間距、自動貼合 |
+| `engine/group.ts` | 整組操作（STAGE 4.4）：只動根、承載物跟著走、整組驗證並回報每件原因 |
+| `ui/GroupBar.tsx` | 多選列：選取清單、整組旋轉 / 升降 / 複製 / 群組 / 收回、選取更多、框選依據；單選列的重疊清單 |
 
 高度預覽與放置都在世界座標完成，所以與相機縮放無關；每次放置或調整高度只產生一個 Undo 步驟。

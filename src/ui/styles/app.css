@@ -1195,3 +1195,32 @@ div.pack-detail .tbtn { display: inline-flex; align-items: center; gap: 4px; hei
   .pack-hero { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
   .pack-items { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------------------------------------------------------- MULTI-SELECT / GROUPS (STAGE 4.4) */
+.sel-count {
+  display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 10px 0 8px;
+  border: 0; border-radius: 12px; background: var(--accent-2); color: var(--accent-ink);
+  font: inherit; font-weight: 900; font-size: 15px; cursor: pointer;
+}
+.sel-count.is-on { box-shadow: inset 0 0 0 2px var(--accent); }
+.bar-pop { left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); animation: none; }
+.sel-pop { padding: 8px; width: max-content; max-width: min(300px, calc(100vw - 24px)); }
+.sel-list { display: flex; flex-direction: column; gap: 2px; max-height: min(320px, 46vh); overflow-y: auto; overscroll-behavior: contain; }
+.sel-row { display: flex; align-items: center; gap: 2px; border-radius: 12px; }
+.sel-row.is-on { background: var(--accent-2); }
+.sel-row-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 8px 2px 4px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; font-weight: 800; font-size: 14px; text-align: left; cursor: pointer;
+}
+.sel-row-main:hover { background: var(--ui-2); }
+.sel-row-main img, .sel-thumb { width: 38px; height: 38px; object-fit: contain; flex: none; border-radius: 10px; background: var(--ui-2); }
+.sel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-z { display: inline-flex; align-items: center; gap: 1px; color: var(--ink-2); font-size: 12px; }
+.sel-more { display: flex; flex-direction: column; gap: 2px; min-width: 200px; }
+.menu-row {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 10px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; font-weight: 800; font-size: 14px; text-align: left; cursor: pointer;
+}
+.menu-row:hover { background: var(--ui-2); }
+.menu-sep { height: 2px; margin: 4px 6px; border-radius: 2px; background: var(--line); }
+.sel-more .seg { align-self: center; }

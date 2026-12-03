@@ -23,6 +23,7 @@ export {
   mdiResize, mdiArrowExpandUp, mdiLayersTripleOutline, mdiPackageVariantClosed, mdiBookPlusOutline, mdiHeartMultipleOutline, mdiStarFourPointsOutline,
   mdiTrayArrowDown, mdiTrayArrowUp, mdiUpdate, mdiCheckAll, mdiCloseCircleOutline, mdiSkipNextOutline, mdiContentDuplicate, mdiPuzzleOutline,
   mdiFileAlertOutline, mdiLoading, mdiPackageVariant, mdiArrowUpBoldCircleOutline, mdiArrowDownBoldCircleOutline, mdiMinusCircleOutline,
+  mdiSelectionDrag, mdiSelectionMultiple, mdiGroup, mdiUngroup, mdiSelectAll, mdiFileTreeOutline, mdiFormatAlignMiddle, mdiPlusBoxMultipleOutline,
 } from '@mdi/js';
 
 /** Custom glyphs in a 24x24 box (drawn to match the isometric room). */

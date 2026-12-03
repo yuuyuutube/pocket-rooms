@@ -50,7 +50,7 @@ export class InputController {
     if (e.button !== 0) return;
     const p = this.world(e);
     this.studio.trackPointer(p);
-    const r = this.studio.pointerDown(p, { touch: e.pointerType !== 'mouse' });
+    const r = this.studio.pointerDown(p, { touch: e.pointerType !== 'mouse', shift: e.shiftKey });
     this.mode = r === 'drag' ? 'studio' : 'pan';
   };
 

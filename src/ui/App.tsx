@@ -5,6 +5,7 @@ import type { Studio } from '../studio/studio';
 import { TopBar } from './TopBar';
 import { Inventory } from './Inventory';
 import { SelectionBar } from './SelectionBar';
+import { GroupBar } from './GroupBar';
 import { ToolBar } from './ToolBar';
 import { HeightPanel } from './HeightPanel';
 import { CollectionPanel } from './collection/CollectionPanel';
@@ -98,12 +99,14 @@ function Shell() {
     <div class={`shell ${s.photo ? 'is-photo' : ''} ${s.dragging ? 'is-dragging' : ''}`} style={{ '--inv-h': `${invH}px` }}>
       {!s.photo && <TopBar onWorld={openWorld} onLab={() => void openLab()} />}
       {editing && <SelectionBar />}
+      {editing && <GroupBar />}
       {editing && <ToolBar />}
       {editing && <HeightPanel />}
       <div class="zoombar">
         <IconButton icon={I.mdiMagnifyPlusOutline} label="放大" size="sm" onClick={() => zoomBy(studio, 1.25)} />
         <IconButton icon={I.mdiMagnifyMinusOutline} label="縮小" size="sm" onClick={() => zoomBy(studio, 0.8)} />
         <IconButton icon={I.mdiFitToScreenOutline} label="置中顯示整個房間" size="sm" onClick={fit} />
+        {editing && <IconButton icon={I.mdiSelectionDrag} label="多選：點選加入、拖曳框選（桌機也可以按住 Shift）" size="sm" active={s.boxSelect} onClick={() => studio.setBoxSelect(!s.boxSelect)} />}
         {!s.sandbox && <IconButton icon={I.mdiHelpCircleOutline} label="說明" size="sm" onClick={() => void startTour()} />}
       </div>
       {editing && <Inventory open={invOpen} onToggle={setInvOpen} onCollection={s.sandbox ? undefined : () => { studio.cancel(); setCollection(true); }} />}
