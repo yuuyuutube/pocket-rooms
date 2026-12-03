@@ -948,7 +948,13 @@ export class Studio {
   async renameRoom(id: string, name: string) {
     const n = name.trim().slice(0, 40);
     if (!n) return;
-    if (id === this.state.room.id) return this.rename(n);
+    if (id === this.state.room.id) {
+      // the open room: undoable rename, then save so the room list shows it right away
+      this.rename(n);
+      await this.saveNow();
+      await this.refreshRooms();
+      return;
+    }
     const r = await roomsRepo.get(id);
     if (!r) return;
     await roomsRepo.put({ ...r, name: n, updatedAt: Date.now() });

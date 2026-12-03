@@ -235,21 +235,36 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
   box-shadow: var(--shadow);
   min-width: 0;
 }
-.room-name {
+.room-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 10px 0 10px;
   border: 0;
+  border-radius: 12px;
   background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.15s, transform 0.12s;
+}
+.room-home > svg { flex: none; }
+/* the tools keep their size; the room name gives way and truncates */
+.topbar > .bar-group:last-child { flex-shrink: 0; }
+@media (hover: hover) { .room-home:hover { background: var(--ui-2); } }
+.room-home:active { transform: scale(0.97); }
+.room-name {
   font-weight: 800;
   font-size: 16px;
-  padding: 0 6px;
-  height: 42px;
   max-width: 34vw;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
-  border-radius: 10px;
 }
-@media (hover: hover) { .room-name:hover { background: var(--ui-2); } }
 .save-dot {
   width: 34px;
   height: 34px;
@@ -741,7 +756,8 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
   .save-dot { display: none; }
   .ibtn-md { width: 34px; height: 36px; }
   .seg-item { min-width: 32px; height: 32px; padding: 0 4px; }
-  .room-name { max-width: none; padding: 0 4px; font-size: 14px; }
+  .room-home { padding: 0 6px; gap: 3px; }
+  .room-name { max-width: none; font-size: 14px; }
   .bar-sep { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

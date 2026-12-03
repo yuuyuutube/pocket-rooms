@@ -1,7 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { useDismiss, useStudio } from './hooks';
 import { IconButton, Icon, Segmented } from './components/controls';
-import { dialogs } from './components/overlays';
 import * as I from './icons';
 import { RoomPanel } from './RoomPanel';
 
@@ -12,11 +11,6 @@ export function TopBar({ onWorld, onLab }: { onWorld: () => void; onLab: () => v
   const btnRef = useRef<HTMLDivElement>(null);
   useDismiss(panel, panelRef, () => setPanel(false), btnRef);
 
-  const rename = async () => {
-    const name = await dialogs.prompt({ value: s.room.name, ok: '好' });
-    if (name) studio.rename(name);
-  };
-
   if (s.sandbox) return <SandboxBar />;
 
   const saveIcon = s.save === 'error' ? I.mdiCloudAlertOutline : s.save === 'saved' ? I.mdiCloudCheckOutline : I.mdiCloudSyncOutline;
@@ -25,9 +19,9 @@ export function TopBar({ onWorld, onLab }: { onWorld: () => void; onLab: () => v
   return (
     <div class="topbar">
       <div class="bar-group">
-        <IconButton icon={I.mdiHomeHeart} label="我的房間們" onClick={onWorld} />
-        <button type="button" class="room-name" onClick={rename} data-tip="重新命名" aria-label="重新命名">
-          {s.room.name}
+        <button type="button" class="room-home" onClick={onWorld} data-tip="我的房間們" aria-label={`我的房間們：${s.room.name}`}>
+          <Icon path={I.mdiHomeHeart} size={22} />
+          <span class="room-name">{s.room.name}</span>
         </button>
         <button
           type="button"
