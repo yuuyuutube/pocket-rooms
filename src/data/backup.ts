@@ -2,7 +2,7 @@
  * WORLD BACKUP: the whole local world (every IndexedDB store) as one ZIP.
  *
  *   manifest.json        kind, versions, counts, dependencies, sha256 + size of every other file
- *   data/<store>.json    records of rooms / furniture / collections / materials / drafts
+ *   data/<store>.json    records of rooms / furniture / collections / materials / drafts / blueprints
  *   data/kv.json         [key, value] pairs (preferences, favourites, auto thumbnails)
  *   assets/<id>.<ext>    each image blob once (ids are unique keys, content ids dedupe)
  *
@@ -12,6 +12,7 @@
  * current world exactly as it was (see docs/WORLD_BACKUP.md, docs/DATA_MIGRATION.md).
  */
 import { ALL_STORES, DB_VERSION, RECORD_STORES, db, kvSet, type RecordStore } from './db';
+import { sanitizeBlueprint } from '../model/blueprint';
 import { release } from './assets';
 import { zipStore, unzip, isZip, type ZipEntry } from '../lab/zip';
 import { imageHeader } from '../lab/imageOps';
@@ -37,7 +38,7 @@ export interface WorldSnapshot {
 }
 
 export interface BackupCounts {
-  rooms: number; snapshots: number; furniture: number; collections: number; materials: number; drafts: number; kv: number; assets: number;
+  rooms: number; snapshots: number; furniture: number; collections: number; materials: number; drafts: number; blueprints: number; kv: number; assets: number;
 }
 export interface BackupManifest {
   kind: typeof BACKUP_KIND;
@@ -84,14 +85,14 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 }
 
 function emptyRecords(): Record<RecordStore, Rec[]> {
-  return { rooms: [], furniture: [], collections: [], materials: [], drafts: [] };
+  return { rooms: [], furniture: [], collections: [], materials: [], drafts: [], blueprints: [] };
 }
 
 export function countWorld(w: WorldSnapshot): BackupCounts {
   return {
     rooms: w.records.rooms.filter((r) => !r.snapshot).length, snapshots: w.records.rooms.filter((r) => r.snapshot).length,
     furniture: w.records.furniture.length, collections: w.records.collections.length,
-    materials: w.records.materials.length, drafts: w.records.drafts.length, kv: w.kv.length, assets: w.assets.length,
+    materials: w.records.materials.length, drafts: w.records.drafts.length, blueprints: w.records.blueprints.length, kv: w.kv.length, assets: w.assets.length,
   };
 }
 
@@ -108,18 +109,19 @@ export async function readWorld(): Promise<WorldSnapshot> {
   const d = await db();
   const tx = d.transaction([...ALL_STORES], 'readonly');
   const records = emptyRecords();
-  const [rooms, furniture, collections, materials, drafts, kvKeys, kvVals, assets] = await Promise.all([
+  const [rooms, furniture, collections, materials, drafts, blueprints, kvKeys, kvVals, assets] = await Promise.all([
     tx.objectStore('rooms').getAll(),
     tx.objectStore('furniture').getAll(),
     tx.objectStore('collections').getAll(),
     tx.objectStore('materials').getAll(),
     tx.objectStore('drafts').getAll(),
+    tx.objectStore('blueprints').getAll(),
     tx.objectStore('kv').getAllKeys(),
     tx.objectStore('kv').getAll(),
     tx.objectStore('assets').getAll(),
   ]);
   await tx.done;
-  Object.assign(records, { rooms, furniture, collections, materials, drafts } as unknown as Record<RecordStore, Rec[]>);
+  Object.assign(records, { rooms, furniture, collections, materials, drafts, blueprints } as unknown as Record<RecordStore, Rec[]>);
   const kv = kvKeys.map((k, i) => [String(k), kvVals[i]] as [string, unknown]);
   const out: AssetEntry[] = [];
   for (const a of assets) out.push({ id: a.id, type: a.type || a.blob.type, createdAt: a.createdAt, bytes: new Uint8Array(await a.blob.arrayBuffer()) });
@@ -222,7 +224,7 @@ export async function exportWorld(mode: 'full' | 'light' = 'full'): Promise<{ bl
   return { blob: new Blob([zip as BlobPart], { type: 'application/zip' }), name: backupFileName(now), manifest };
 }
 
-const ZERO: BackupCounts = { rooms: 0, snapshots: 0, furniture: 0, collections: 0, materials: 0, drafts: 0, kv: 0, assets: 0 };
+const ZERO: BackupCounts = { rooms: 0, snapshots: 0, furniture: 0, collections: 0, materials: 0, drafts: 0, blueprints: 0, kv: 0, assets: 0 };
 
 /**
  * Reads and validates a backup without touching the database. `fatal` means refuse;
@@ -287,7 +289,7 @@ export async function parseBackup(bytes: Uint8Array, known: KnownContent): Promi
   let raw: Record<RecordStore, unknown[]>;
   let kvRaw: unknown[];
   try {
-    raw = { rooms: readJson('data/rooms.json'), furniture: readJson('data/furniture.json'), collections: readJson('data/collections.json'), materials: readJson('data/materials.json'), drafts: readJson('data/drafts.json') };
+    raw = { rooms: readJson('data/rooms.json'), furniture: readJson('data/furniture.json'), collections: readJson('data/collections.json'), materials: readJson('data/materials.json'), drafts: readJson('data/drafts.json'), blueprints: readJson('data/blueprints.json') };
     kvRaw = readJson('data/kv.json');
   } catch (e) {
     return fail(`備份資料損毀（${(e as Error).message}）`, m);
@@ -332,6 +334,16 @@ export async function parseBackup(bytes: Uint8Array, known: KnownContent): Promi
     if (isObj(d) && typeof d.id === 'string' && ID_PATTERN.test(d.id) && ['furniture', 'floor', 'wallpaper'].includes(d.kind as string) && isObj(d.data) && JSON.stringify(d).length < 4 * 1024 * 1024) {
       if (!seen('drafts').has(d.id)) records.drafts.push({ ...JSON.parse(JSON.stringify(d)), savedAt: typeof d.savedAt === 'number' ? d.savedAt : Date.now() });
     } else problems.push({ level: 'error', where: `工坊草稿「${isObj(d) && isObj(d.data) ? label(d.data) : '?'}」`, message: '無效' });
+  }
+  // blueprints (STAGE 4.4; older backups have none)
+  for (const b of raw.blueprints) {
+    const value = JSON.stringify(b).length < 8 * 1024 * 1024 ? sanitizeBlueprint(b) : undefined;
+    if (!value) { problems.push({ level: 'error', where: `藍圖「${label(b)}」`, message: '無效' }); continue; }
+    if (value.cover && !assetIds.has(value.cover)) {
+      delete value.cover;
+      problems.push({ level: 'warn', where: `藍圖「${value.name}」`, message: '封面圖片遺失，改用自動封面' });
+    }
+    if (!seen('blueprints').has(value.id)) records.blueprints.push(value as unknown as Rec);
   }
   const kv: Array<[string, unknown]> = [];
   const kvKeys = new Set<string>();

@@ -9,6 +9,8 @@ import {
 } from '../src/data/backup';
 import { unzip, zipStore } from '../src/lab/zip';
 import { checkFurnitureDefinition } from '../src/model/furnitureSchema';
+import { blueprintsRepo } from '../src/data/blueprints';
+import { sampleBlueprints } from '../src/content/blueprints';
 import { ROOM_STAGE1, ROOM_STAGE2, FURNITURE_V1, COLLECTION_V1, DRAFT_V1, PNG_1PX } from './legacy/samples';
 
 const catalog = new FurnitureCatalog();
@@ -20,7 +22,7 @@ const SAMPLE = sampleRoom();
 /** Writes the legacy samples RAW (as an older version left them). */
 async function legacyWorld() {
   const d = await db();
-  for (const s of ['rooms', 'furniture', 'collections', 'materials', 'drafts', 'kv', 'assets'] as const) await d.clear(s);
+  for (const s of ['rooms', 'furniture', 'collections', 'materials', 'drafts', 'blueprints', 'kv', 'assets'] as const) await d.clear(s);
   await d.put('rooms', ROOM_STAGE1 as never);
   await d.put('rooms', ROOM_STAGE2 as never);
   await d.put('rooms', SAMPLE);
@@ -68,6 +70,32 @@ describe('legacy data samples', () => {
 });
 
 describe('world backup', () => {
+  it('blueprints (STAGE 4.4) travel with the backup; older backups without them still restore', async () => {
+    const bp = { ...sampleBlueprints()[1], id: 'bp_mine', cover: 'asset_cover_1', favorite: true, createdAt: 5, updatedAt: 6 };
+    await blueprintsRepo.put(bp);
+    const { zip, manifest } = await buildBackup(await readWorld());
+    expect(manifest.counts.blueprints).toBe(1);
+    await blueprintsRepo.delete('bp_mine');
+    const p = await parseBackup(zip, known);
+    expect(p.problems.filter((x) => x.level === 'error')).toEqual([]);
+    await restoreReplace(p.world!);
+    expect(await blueprintsRepo.get('bp_mine')).toEqual(bp);
+
+    // an older backup: no blueprints file and a manifest that never listed it
+    const old = await rezip(zip, (path, data) => {
+      if (path === 'data/blueprints.json') return null;
+      if (path !== 'manifest.json') return data;
+      const m = JSON.parse(new TextDecoder().decode(data));
+      delete m.files['data/blueprints.json'];
+      delete m.counts.blueprints;
+      return new TextEncoder().encode(JSON.stringify(m));
+    });
+    const q = await parseBackup(old, known);
+    expect(q.fatal).toBeUndefined();
+    expect(q.counts.blueprints).toBe(0);
+    expect(q.counts.rooms).toBe(3);
+  });
+
   it('round-trips the whole world (full mode)', async () => {
     const before = await readWorld();
     const { zip, manifest } = await buildBackup(before);

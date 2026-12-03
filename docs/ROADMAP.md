@@ -50,7 +50,7 @@ STAGE 4（MY WORLD，目標 v1.0，需求見 `docs/stage4.md`）分批進行：
 - [x] 4.3 FURNITURE PACK 匯入 / 匯出與更新（FURNITURE_PACK_FORMAT.md §1）
 - [ ] 4.4 多選、群組與 BLUEPRINT
   - [x] 4.4a 多選、框選、整組移動 / 旋轉 / 升降 / 複製 / 收回、群組、選取清單與重疊清單（ROOM_ENGINE.md §6.2）
-  - [ ] 4.4b BLUEPRINT：資料格式、收藏庫、整組放置與旋轉、匯入匯出、範例藍圖
+  - [x] 4.4b BLUEPRINT：資料格式、收藏庫、整組放置與旋轉、匯入匯出、範例藍圖（BLUEPRINT_SCHEMA.md）
   - [ ] 4.4c 進階建造工具：吸管、批次擺放、樓梯、高度篩選 / 隱藏
 - [ ] 4.5 PHOTO STUDIO 比例、解析度、相簿
 - [ ] 4.6 WORLD BACKUP 完整版：輕量 / 選擇性、合併還原、儲存空間管理、安全清理

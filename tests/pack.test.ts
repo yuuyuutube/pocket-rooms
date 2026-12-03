@@ -13,6 +13,9 @@ import { loadInstalledPacks } from '../src/data/packs';
 import { createRoom, DEFAULT_FLOOR, DEFAULT_WALLPAPER } from '../src/model/room';
 import { GAME_VERSION } from '../src/version';
 import type { FurnitureDefinition, RoomData } from '../src/model/types';
+import type { Blueprint } from '../src/model/blueprint';
+import { captureBlueprint, placeBlueprint } from '../src/engine/blueprint';
+import { addInstances } from '../src/model/room';
 
 const te = new TextEncoder();
 const json = (path: string, v: unknown): PackFile => ({ path, data: te.encode(JSON.stringify(v)) });
@@ -75,6 +78,7 @@ async function world() {
   const catalog = new FurnitureCatalog();
   await catalog.loadCustom();
   const rooms = new Map<string, RoomData>();
+  const blueprints = new Map<string, Blueprint>();
   const ctx = async (): Promise<PlanContext> => {
     const assets = new Set((await (await db()).getAllKeys('assets')).map(String));
     return {
@@ -83,7 +87,7 @@ async function world() {
       material: (id) => catalog.material(id), builtInMaterial: (id) => BUILT_IN_MATERIALS.has(id),
       hasAsset: (id) => assets.has(id),
       usage: (id) => [...rooms.values()].filter((r) => r.furnitureInstances.some((i) => i.furnitureId === id)).length,
-      roomExists: (id) => rooms.has(id), gameVersion: GAME_VERSION,
+      roomExists: (id) => rooms.has(id), blueprintExists: (id) => blueprints.has(id), gameVersion: GAME_VERSION,
     };
   };
   const install = async (files: PackFile[], tweak?: (c: ReturnType<typeof defaultChoices>) => void) => {
@@ -95,11 +99,12 @@ async function world() {
       catalog, plan: await ctx(), publishMaterial: async () => { throw new Error('no materials in this test'); },
       storeImage: (f) => putAssetDedup(new Blob([f.data as BlobPart], { type: 'image/png' })),
       roomExists: async (id) => rooms.has(id), putRoom: async (r) => { rooms.set(r.id, r); },
+      putBlueprint: async (b) => { blueprints.set(b.id, b); },
     });
     return { report, plan, res };
   };
   const customCount = () => catalog.all().filter((d) => !catalog.isBuiltIn(d.id)).length;
-  return { catalog, rooms, ctx, install, customCount };
+  return { catalog, rooms, blueprints, ctx, install, customCount };
 }
 
 async function clearWorld() {
@@ -297,6 +302,63 @@ describe('pack install, re-import and export', () => {
     const plan = await planPack(await readPack(files, { builtIn: () => false, custom: () => false }), await w.ctx());
     expect(plan.gameTooOld).toBe(true);
     expect(plan.missingDeps).toEqual([{ id: 'other.pack', name: '別的包', version: '2.0' }]);
+  });
+});
+
+describe('blueprints in packs (STAGE 4.4)', () => {
+  it('exports a blueprint with its custom furniture and cover, installs it into an empty world with fresh ids', async () => {
+    const w = await world();
+    await w.install(sourcePack('1.0.0', [{ id: 'test.a' }]));
+    const room = addInstances(createRoom('r', 8, 8), [
+      { instanceId: 'x', furnitureId: 'test.a', rotation: 0, position: { x: 1, y: 1, z: 0 } },
+      { instanceId: 'y', furnitureId: 'blk-cube', rotation: 0, position: { x: 3, y: 1, z: 1 }, variant: 'mint' },
+    ]);
+    const cap = captureBlueprint(room, w.catalog, ['x', 'y'], { name: '我的藍圖', category: 'sky', tags: ['測試'] });
+    if (!cap.ok) throw new Error(cap.reason);
+    const cover = await putAssetDedup(new Blob([png(64, 48, 9) as BlobPart], { type: 'image/png' }));
+    const bp: Blueprint = { ...cap.blueprint, cover, favorite: true };
+    const { zip, manifest, dependencies } = await exportPack({ packId: 'bp.test', version: '1.0.0', name: '我的藍圖', furniture: [], materials: [], rooms: [], blueprints: [bp] }, w.catalog);
+    expect(dependencies.furniture).toBe(1);
+    expect(manifest.blueprints).toEqual([{ id: bp.id, name: '我的藍圖', file: 'blueprints/blueprint.json' }].map((x) => ({ ...x, file: expect.stringMatching(/^blueprints\/.+\.json$/) })));
+    const names = (await unzip(zip)).map((e) => e.path);
+    expect(names.filter((n) => n.startsWith('blueprints/'))).toHaveLength(2);
+
+    await clearWorld();
+    const clean = await world();
+    const first = await clean.install([{ path: 'bp.zip', data: zip }]);
+    expect(first.report.blueprints).toHaveLength(1);
+    expect(first.report.blueprints[0].cover).toBeTruthy();
+    expect(first.res.failed).toEqual([]);
+    expect(first.res.blueprints).toHaveLength(1);
+    const got = first.res.blueprints[0];
+    expect(got.id).not.toBe(bp.id);
+    expect(got).toMatchObject({ name: '我的藍圖', category: 'sky', tags: ['測試'], source: { kind: 'pack', packId: 'bp.test', key: bp.id } });
+    expect(got.favorite).toBeUndefined();
+    expect(got.cover).toBe(cover);
+    expect(got.items.map((i) => i.furnitureId).sort()).toEqual(['blk-cube', 'test.a']);
+    expect(got.dependencies.find((d) => d.furnitureId === 'test.a')?.rev).toBe(clean.catalog.get('test.a')!.updatedAt);
+    // placeable exactly as saved
+    const placed = placeBlueprint(got, clean.catalog, createRoom('e', 8, 8), { x: 2, y: 2, z: 0 });
+    expect(placed.problems).toEqual([]);
+    expect(placed.notes).toEqual([]);
+    // importing the same pack again: the blueprint is recognised and not added twice by default
+    const again = await clean.install([{ path: 'bp.zip', data: zip }]);
+    expect(again.plan.blueprints[0].installed).toBe(got.id);
+    expect(again.res.blueprints).toEqual([]);
+    expect(clean.blueprints.size).toBe(1);
+  });
+
+  it('a blueprint whose furniture is neither in the pack nor in the world is not imported', async () => {
+    const w = await world();
+    const files = sourcePack('1.0.0', [{ id: 'test.a' }]);
+    files.push(json('blueprints/b.json', { kind: 'pocket-rooms/blueprint', blueprint: {
+      id: 'bp1', schemaVersion: 1, name: '缺家具', category: 'art', tags: [], createdAt: 1, updatedAt: 1, version: 1, origin: { kind: 'min' }, anchor: { x: 0, y: 0, z: 0 },
+      bounds: { w: 1, d: 1, h: 1 }, items: [{ key: 'k1', furnitureId: 'nobody.chair', rotation: 0, position: { x: 0, y: 0, z: 0 } }], dependencies: [], rotations: [0],
+    } }), json('blueprints/bad.json', { kind: 'pocket-rooms/blueprint', blueprint: { id: 'bp2', schemaVersion: 9, items: [] } }));
+    const { report, res } = await w.install(files);
+    expect(report.blueprints.map((b) => [b.id, !!b.value, b.error ?? ''])).toEqual([['bp1', true, ''], ['bp2', false, '藍圖格式比這個版本新，請更新網站']]);
+    expect(res.blueprints).toEqual([]);
+    expect(res.failed.map((f) => f.name)).toEqual(['缺家具']);
   });
 });
 

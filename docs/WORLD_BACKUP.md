@@ -13,6 +13,7 @@ data/furniture.json      FurnitureDefinition[]（使用者家具）
 data/collections.json    使用者系列
 data/materials.json      自製地板 / 壁紙
 data/drafts.json         工坊草稿
+data/blueprints.json     藍圖（STAGE 4.4b；較舊的備份沒有這個檔案，照常還原）
 data/kv.json             [key, value][]（偏好、最愛、最近使用、自動縮圖）
 assets/<id>.<png|webp|jpg>   每張圖片一次
 ```
@@ -29,7 +30,7 @@ assets/<id>.<png|webp|jpg>   每張圖片一次
 | `schema.room` / `schema.furniture` | 房間 / 家具資料版本。比程式新 → 拒絕 |
 | `createdAt` | ISO 時間 |
 | `mode` | `full`：全部原樣；`light`：不含自動縮圖與沒有被引用的圖片 |
-| `counts` | 各類數量 |
+| `counts` | 各類數量（含 `blueprints`） |
 | `dependencies` | 房間用到、但備份內沒有的 id（內建家具、內建地板 / 壁紙、外景）。還原時若目前版本沒有，會列為警告 |
 | `assets` | `{ id, type, createdAt }[]`；檔案路徑由程式依 id 與類型產生，**不採用**備份內任意路徑 |
 | `files` | 除 manifest 外每個檔案的 `{ size, sha256 }` |

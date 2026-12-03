@@ -72,9 +72,9 @@ function SandboxBar() {
   return (
     <div class="topbar is-sandbox">
       <div class="bar-group">
-        <IconButton icon={I.mdiArrowLeft} label="回到家具工坊" onClick={() => ctl?.back()} />
+        <IconButton icon={I.mdiArrowLeft} label={ctl?.backLabel ?? '回到家具工坊'} onClick={() => ctl?.back()} />
         <span class="sandbox-badge" data-tip="測試室不會儲存任何變更"><Icon path={I.mdiTestTube} size={20} /></span>
-        {ctl && (
+        {ctl && ctl.scenes.length > 1 && (
           <Segmented
             label="測試場景"
             value={s.sandbox!.scene}
@@ -84,6 +84,8 @@ function SandboxBar() {
         )}
       </div>
       <div class="bar-group">
+        {ctl?.actions?.map((a) => <IconButton key={a.label} icon={a.icon} label={a.label} tone={a.tone ?? 'default'} onClick={() => a.run()} />)}
+        {ctl?.actions?.length ? <span class="bar-sep" /> : null}
         {s.mode === 'edit' && (
           <>
             <IconButton icon={I.mdiUndoVariant} label="復原 (Ctrl+Z)" disabled={!s.canUndo} onClick={() => studio.undo()} />

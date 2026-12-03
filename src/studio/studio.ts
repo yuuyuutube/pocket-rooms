@@ -21,6 +21,8 @@ import { prefs, roomsRepo, type RoomMeta } from '../data/repo';
 import { kvGet, kvSet } from '../data/db';
 import type { Highlight, RoomScene } from '../render/scene';
 import { exteriorById } from '../content/exteriors';
+import { placeBlueprint, rotateBlueprint, rotationBlockers, captureBlueprint, type CaptureMeta, type CaptureResult, type PlaceResult } from '../engine/blueprint';
+import { blueprintStep, type Blueprint, type Vec3 } from '../model/blueprint';
 import { GROUP_REASON_TEXT, closureOf, duplicateGroup, rootsOf, transformGroup, type GroupProblem, type GroupResult } from '../engine/group';
 
 export type Mode = 'edit' | 'view';
@@ -29,7 +31,8 @@ export type Tool =
   | { kind: 'select' }
   | { kind: 'place'; defId: string; variant?: string; rotation: Rotation }
   | { kind: 'floor'; material: string; brush: FloorBrush }
-  | { kind: 'wallpaper'; material: string };
+  | { kind: 'wallpaper'; material: string }
+  | { kind: 'blueprint'; id: string; turns: Rotation };
 
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
 
@@ -69,6 +72,8 @@ export interface StudioState {
   marqueeMode: 'screen' | 'ground';
   /** Everything under the pointer at the last pick, front-most first (overlap list). */
   stack: string[];
+  /** Blueprint placement preview: why it cannot be placed (per item) and what is worth knowing. */
+  bpPreview: { ok: boolean; problems: GroupProblem[]; notes: PlaceResult['notes']; names: Record<string, string> } | null;
 }
 
 export type Marquee = { x0: number; y0: number; x1: number; y1: number };
@@ -89,6 +94,7 @@ type Drag =
   | { kind: 'pending'; id: string; start: Vec2; hits: string[]; wasSelected: boolean; multi: boolean; groupSet?: string[] }
   | { kind: 'marquee'; start: Vec2; cur: Vec2; additive: boolean; inside: string[] }
   | { kind: 'groupMove'; ids: string[]; startRoom: RoomData; start: Vec2; step: number; key: string; result?: GroupResult }
+  | { kind: 'bp'; pressed: boolean; at?: Vec3; result?: PlaceResult; key: string }
   | { kind: 'move'; rootId: string; ids: Set<string>; base: ResolvedMap; startRoom: RoomData; rotation: Rotation; grab: Vec2; target?: DropTarget; valid: boolean; z0: number }
   | { kind: 'place'; pressed: boolean; target?: DropTarget; valid: boolean; instId: string }
   | { kind: 'paint'; start: [number, number]; cells: Map<string, [number, number]>; last?: [number, number] };
@@ -112,7 +118,7 @@ export class Studio {
       room, mode: 'edit', tool: { kind: 'select' }, selection: null, canUndo: false, canRedo: false,
       save: 'saved', rooms: [], favorites: [], recents: [], showGrid: true, photo: false, dragging: false, bump: 0, viewTick: 0,
       buildZ: 0, zSnap: ENGINE.zSnapDefault, heightAuto: true, ghostZ: null, sandbox: null,
-      group: [], boxSelect: false, marqueeMode: 'screen', stack: [],
+      group: [], boxSelect: false, marqueeMode: 'screen', stack: [], bpPreview: null,
     };
   }
 
@@ -270,8 +276,9 @@ export class Studio {
 
   setTool(tool: Tool) {
     this.cancel();
-    this.set({ tool, selection: tool.kind === 'select' ? this.state.selection : null, group: tool.kind === 'select' ? this.state.group : [] });
-    if (tool.kind === 'place' && this.hoverPoint) this.hover(this.hoverPoint);
+    if (tool.kind !== 'blueprint') this.blueprint = undefined;
+    this.set({ tool, selection: tool.kind === 'select' ? this.state.selection : null, group: tool.kind === 'select' ? this.state.group : [], bpPreview: null });
+    if ((tool.kind === 'place' || tool.kind === 'blueprint') && this.hoverPoint) this.hover(this.hoverPoint);
   }
 
   /** Inventory click: start (continuous) placing a definition. */
@@ -328,7 +335,7 @@ export class Studio {
     this.drag = undefined;
     this.display = undefined;
     if (had) {
-      this.set({ dragging: false, ghostZ: null });
+      this.set({ dragging: false, ghostZ: null, bpPreview: null });
       return true;
     }
     return false;
@@ -336,7 +343,7 @@ export class Studio {
 
   escape() {
     // a hover-only ghost is not a gesture: Esc leaves the tool directly
-    const hoverGhost = this.drag?.kind === 'place' && !this.drag.pressed;
+    const hoverGhost = (this.drag?.kind === 'place' || this.drag?.kind === 'bp') && !this.drag.pressed;
     if (!hoverGhost && this.cancel()) return;
     if (this.state.tool.kind !== 'select') return this.setTool({ kind: 'select' });
     if (this.state.selection || this.state.group.length) this.select(null);
@@ -396,6 +403,11 @@ export class Studio {
     if (tool.kind === 'place') {
       this.drag = { kind: 'place', pressed: true, valid: false, instId: newId('fi') };
       this.updatePlace(p);
+      return 'drag';
+    }
+    if (tool.kind === 'blueprint') {
+      this.drag = { kind: 'bp', pressed: true, key: '' };
+      this.updateBlueprintPlace(p);
       return 'drag';
     }
     if (tool.kind === 'floor') {
@@ -462,6 +474,7 @@ export class Studio {
     if (d.kind === 'groupMove') return this.updateGroupMove(p);
     if (d.kind === 'move') this.updateMove(p);
     else if (d.kind === 'place') this.updatePlace(p);
+    else if (d.kind === 'bp') this.updateBlueprintPlace(p);
     else if (d.kind === 'paint') {
       const cell = this.cellAt(p, true);
       if (cell) this.updatePaint(cell);
@@ -508,6 +521,11 @@ export class Studio {
       this.finishPlace(info.touch);
       return;
     }
+    if (d.kind === 'bp') {
+      this.updateBlueprintPlace(p);
+      this.finishBlueprintPlace(info.touch);
+      return;
+    }
     if (d.kind === 'paint') {
       const room = this.display?.room;
       this.drag = undefined;
@@ -525,6 +543,9 @@ export class Studio {
     if (tool.kind === 'place') {
       if (!this.drag || this.drag.kind !== 'place') this.drag = { kind: 'place', pressed: false, valid: false, instId: newId('fi') };
       this.updatePlace(p);
+    } else if (tool.kind === 'blueprint') {
+      if (!this.drag || this.drag.kind !== 'bp') this.drag = { kind: 'bp', pressed: false, key: '' };
+      this.updateBlueprintPlace(p);
     } else if (tool.kind === 'floor' && !this.drag) {
       const cell = this.cellAt(p);
       this.display = cell
@@ -546,8 +567,9 @@ export class Studio {
 
   hoverLeave() {
     this.hoverPoint = undefined;
-    if (this.drag?.kind === 'place' && !this.drag.pressed) {
+    if ((this.drag?.kind === 'place' || this.drag?.kind === 'bp') && !this.drag.pressed) {
       this.drag = undefined;
+      if (this.state.bpPreview) this.state = { ...this.state, bpPreview: null };
       this.display = undefined;
       this.renderScene();
     } else if (!this.drag && this.display) {
@@ -795,6 +817,7 @@ export class Studio {
   rotateSelected() {
     if (this.rotateDrag()) return;
     if (this.state.tool.kind === 'place') return this.rotatePlacing();
+    if (this.state.tool.kind === 'blueprint') return this.rotateBlueprintTool();
     if (this.state.group.length) return this.transformSelection({ turns: 1 });
     const r = this.selected();
     if (!r) return;
@@ -1160,6 +1183,132 @@ export class Studio {
     this.setSelection(this.state.room.furnitureInstances.map((i) => i.instanceId).filter((id) => !hidden.has(id)));
   }
 
+  // ------------------------------------------------------------------ blueprints (STAGE 4.4)
+  /** Blueprint being placed (the tool only carries its id). */
+  blueprint?: Blueprint;
+
+  /** Captures the current selection (with what it carries) as a blueprint (not stored here). */
+  captureSelection(meta: CaptureMeta, opts: { withSupports?: boolean; detach?: boolean } = {}): CaptureResult {
+    let ids = this.selectionIds();
+    if (opts.withSupports) {
+      const byId = new Map(this.state.room.furnitureInstances.map((i) => [i.instanceId, i]));
+      const out = new Set<string>();
+      for (const id of ids) for (let c: string | undefined = id, n = 0; c && n < 64; c = byId.get(c)?.parentInstanceId, n++) out.add(c);
+      ids = [...out];
+    }
+    return captureBlueprint(this.state.room, this.catalog, ids, meta, { detach: opts.detach });
+  }
+
+  /** Starts placing a blueprint (clicking the same one again stops). */
+  startBlueprint(bp: Blueprint) {
+    const t = this.state.tool;
+    if (t.kind === 'blueprint' && t.id === bp.id) return this.setTool({ kind: 'select' });
+    this.setTool({ kind: 'blueprint', id: bp.id, turns: 0 });
+    this.blueprint = bp;
+    if (this.hoverPoint) this.hover(this.hoverPoint);
+  }
+
+  /** True when every root can float (free blocks): the blueprint then has its own height plane. */
+  blueprintFloats(bp: Blueprint): boolean {
+    return bp.items.every((i) => {
+      if (i.parentKey) return true;
+      const def = this.catalog.get(i.furnitureId);
+      return !!def && isSpatial(def);
+    });
+  }
+
+  rotateBlueprintTool() {
+    const t = this.state.tool;
+    const bp = this.blueprint;
+    if (t.kind !== 'blueprint' || !bp) return;
+    if (bp.rotations.length < 2) {
+      const res = this.catalog;
+      const names = [...new Set(rotationBlockers(bp, res, 1).map((k) => bp.items.find((i) => i.key === k)?.furnitureId).map((id) => (id && res.get(id)?.name) || '家具'))];
+      this.ui.toast(`這個藍圖只能朝這個方向（${names.slice(0, 3).join('、')}${names.length > 3 ? '…' : ''}）`);
+      return this.bumpIt();
+    }
+    const i = bp.rotations.indexOf(t.turns);
+    this.state = { ...this.state, tool: { ...t, turns: bp.rotations[(i + 1) % bp.rotations.length] } };
+    if (this.drag?.kind === 'bp') this.drag.key = '';
+    const p = this.hoverPoint ?? this.lastPointer;
+    if (this.drag?.kind === 'bp' && p) this.updateBlueprintPlace(p);
+    else this.emit();
+  }
+
+  private bpAnchorCache?: { bp: Blueprint; turns: number; anchor: Vec3 };
+  private turnedAnchor(bp: Blueprint, turns: number): Vec3 {
+    const c = this.bpAnchorCache;
+    if (c && c.bp === bp && c.turns === turns) return c.anchor;
+    const anchor = turns ? rotateBlueprint(bp, this.catalog, turns).anchor : bp.anchor;
+    this.bpAnchorCache = { bp, turns, anchor };
+    return anchor;
+  }
+
+  /** Where the blueprint anchor lands for a pointer position. */
+  blueprintPoint(p: Vec2): Vec3 | undefined {
+    const t = this.state.tool;
+    const bp = this.blueprint;
+    if (t.kind !== 'blueprint' || !bp) return undefined;
+    const z = this.blueprintFloats(bp) && !this.state.heightAuto ? this.state.buildZ : 0;
+    const a = this.turnedAnchor(bp, t.turns);
+    const g = screenToGrid(p.x, p.y, z);
+    const step = blueprintStep(bp);
+    const snap = (v: number) => Math.round(v / step) * step;
+    const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+    return { x: r6(snap(g.x - a.x) + a.x), y: r6(snap(g.y - a.y) + a.y), z: r6(z + a.z) };
+  }
+
+  private updateBlueprintPlace(p: Vec2) {
+    const d = this.drag;
+    const t = this.state.tool;
+    const bp = this.blueprint;
+    if (d?.kind !== 'bp' || t.kind !== 'blueprint' || !bp) return;
+    const at = this.blueprintPoint(p);
+    if (!at) return;
+    const key = `${at.x},${at.y},${at.z},${t.turns}`;
+    if (key === d.key && d.result) return;
+    d.key = key;
+    d.at = at;
+    const r = placeBlueprint(bp, this.catalog, this.state.room, at, { turns: t.turns, idOf: (k) => `bpv_${k}`, archived: (id) => this.catalog.isArchived?.(id) ?? false });
+    d.result = r;
+    const resolved = resolveRoom(r.room, this.catalog);
+    const bad = new Set(r.problems.map((x) => x.id));
+    const highlights: Highlight[] = [{ kind: 'box', box: r.bounds, valid: r.ok, spatial: r.bounds.z0 > 0.01 }];
+    for (const id of bad) {
+      const c = resolved.get(id);
+      if (!c) continue;
+      if (c.wall) highlights.push({ kind: 'wall', wall: c.wall, box: c.box, valid: false });
+      else highlights.push({ kind: 'box', box: c.box, valid: false });
+    }
+    this.display = { room: r.room, resolved, ghost: new Set(r.ids), valid: r.ok, highlights, group: [] };
+    const names: Record<string, string> = {};
+    for (const x of [...r.problems.map((q) => q.id), ...r.notes.map((q) => q.id)]) names[x] = resolved.get(x)?.def.name ?? '家具';
+    this.state = { ...this.state, dragging: d.pressed, ghostZ: at.z, bpPreview: { ok: r.ok, problems: r.problems, notes: r.notes, names } };
+    this.emit();
+  }
+
+  private finishBlueprintPlace(touch: boolean) {
+    const d = this.drag;
+    const t = this.state.tool;
+    const bp = this.blueprint;
+    if (d?.kind !== 'bp' || t.kind !== 'blueprint' || !bp) return;
+    d.pressed = false;
+    const at = d.at;
+    if (!at || !d.result?.ok) {
+      if (d.result) this.explain(d.result.problems.map((x) => x));
+      this.set({ bump: this.state.bump + 1, dragging: false });
+      if (touch) { this.drag = undefined; this.display = undefined; this.set({ ghostZ: null, bpPreview: null }); }
+      return;
+    }
+    // real ids for the committed copy (the preview used stable ones)
+    const r = placeBlueprint(bp, this.catalog, this.state.room, at, { turns: t.turns });
+    if (!r.ok) { this.explain(r.problems); return this.bumpIt(); }
+    this.drag = touch ? undefined : { kind: 'bp', pressed: false, key: '' };
+    this.state = { ...this.state, dragging: false, ghostZ: touch ? null : this.state.ghostZ, bpPreview: touch ? null : this.state.bpPreview };
+    this.commit(r.room, { keepSelection: false });
+    if (!touch && this.hoverPoint) this.updateBlueprintPlace(this.hoverPoint);
+  }
+
   // ------------------------------------------------------------------ spatial height
   /** What the height controls act on right now. */
   heightTarget(): 'place' | 'selection' | null {
@@ -1170,6 +1319,7 @@ export class Studio {
       return def && isSpatial(def) ? 'place' : null;
     }
     if (t.kind === 'select') return this.selected()?.spatial ? 'selection' : null;
+    if (t.kind === 'blueprint') return this.blueprint && this.blueprintFloats(this.blueprint) ? 'place' : null;
     return null;
   }
 
@@ -1198,6 +1348,7 @@ export class Studio {
   private refreshGhost() {
     const p = this.hoverPoint ?? this.lastPointer;
     if (this.drag?.kind === 'place' && p) this.updatePlace(p);
+    else if (this.drag?.kind === 'bp' && p) { this.drag.key = ''; this.updateBlueprintPlace(p); }
     else this.emit();
   }
 
@@ -1518,7 +1669,15 @@ export class Studio {
   // ------------------------------------------------------------------ lab test room
   private sandboxPrev?: { room: RoomData; history: History };
   /** Set by the lab while a test room is shown (scene switching, back to the lab). */
-  sandboxControl?: { scenes: Array<{ id: string; name: string }>; switchTo(id: string): void; back(): void };
+  sandboxControl?: {
+    scenes: Array<{ id: string; name: string }>;
+    switchTo(id: string): void;
+    back(): void;
+    /** Label of the back button (default: back to the lab). */
+    backLabel?: string;
+    /** Extra actions (blueprint editing: save as a new version / blueprint). */
+    actions?: Array<{ icon: string; label: string; run(): void; tone?: 'accent' }>;
+  };
 
   /**
    * Shows a throwaway room built by the lab. The real room is saved first and restored by

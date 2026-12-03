@@ -10,6 +10,7 @@
 import type { CollectionDef, CustomMaterial, FurnitureDefinition, ImageView, RoomData, Rotation } from '../model/types';
 import { sanitizeCollection } from '../model/collection';
 import { sanitizeRoom } from '../model/validate';
+import { sanitizeBlueprint, type Blueprint } from '../model/blueprint';
 import { checkCustomMaterial, checkFurnitureDefinition, LIMITS, type Issue } from '../model/furnitureSchema';
 import { imageHeader } from './imageOps';
 import { isZip, unzip } from './zip';
@@ -57,6 +58,8 @@ export interface ImportReport {
   rooms: PackRoom[];
   /** Content id (same formula as stored assets) of every image an item uses, by file path. */
   imageIds: Map<string, string>;
+  /** BLUEPRINTS (STAGE 4.4, `pocket-rooms/blueprint` files). */
+  blueprints: PackBlueprint[];
 }
 
 export const PACK_MANIFEST_KIND = 'pocket-rooms/pack';
@@ -86,8 +89,22 @@ export interface PackManifest {
   demoRoom?: string;
   /** Other packs this one expects (their furniture is used, not included). */
   dependencies: Array<{ id: string; name?: string; version?: string }>;
-  /** Blueprint entries (counted; blueprints arrive with STAGE 4.4). */
+  /** Number of blueprints the manifest lists (the files themselves are `pocket-rooms/blueprint`). */
   blueprints: number;
+}
+
+export const BLUEPRINT_FILE_KIND = 'pocket-rooms/blueprint';
+
+export interface PackBlueprint {
+  where: string;
+  /** Blueprint id inside the pack. */
+  id: string;
+  name: string;
+  value?: Blueprint;
+  error?: string;
+  /** Furniture ids the blueprint uses (unique). */
+  furniture: string[];
+  cover?: PackFile;
 }
 
 export interface PackRoom {
@@ -187,6 +204,8 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
   const collections: CollectionDef[] = [];
   const entries: RawEntry[] = [];
   const rooms: PackRoom[] = [];
+  const blueprints: PackBlueprint[] = [];
+  const blueprintCovers: Array<{ bp: PackBlueprint; ref: string; dir: string }> = [];
   let manifest: PackManifest | undefined;
   let manifestDir = '';
   let coverRef: string | undefined;
@@ -211,6 +230,12 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
     }
     if (isObj(json) && json.kind === 'pocket-rooms/room') {
       rooms.push(readRoom(json.room, f.path));
+      continue;
+    }
+    if (isObj(json) && json.kind === BLUEPRINT_FILE_KIND) {
+      const bp = readBlueprint(json.blueprint, f.path);
+      blueprints.push(bp);
+      if (bp.value && typeof json.cover === 'string') blueprintCovers.push({ bp, ref: json.cover, dir });
       continue;
     }
     if (isObj(json) && 'kind' in json) {
@@ -242,6 +267,7 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
   }
   if (!files.some((x) => /\.json$/i.test(x.path)) && !fileErrors.length) fileErrors.push({ path: '', message: '沒有找到 furniture.json' });
   if (rooms.length > 50) { fileErrors.push({ path: '', message: `房間太多（${rooms.length}，上限 50）` }); rooms.length = 50; }
+  if (blueprints.length > 200) { fileErrors.push({ path: '', message: `藍圖太多（${blueprints.length}，上限 200）` }); blueprints.length = 200; }
   if (entries.length > PACK_LIMITS.items) {
     fileErrors.push({ path: '', message: `一次最多匯入 ${PACK_LIMITS.items} 件（目前 ${entries.length}）` });
     entries.length = PACK_LIMITS.items;
@@ -281,6 +307,18 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
     for (const { id } of manifest.furniture) if (!have.has(id)) fileErrors.push({ path: 'manifest.json › furniture', message: `manifest 列出的家具 ${id} 不在家具檔裡` });
     if (manifest.demoRoom && !rooms.some((r) => r.id === manifest!.demoRoom)) fileErrors.push({ path: 'manifest.json › demoRoom', message: `找不到示範房間 ${manifest.demoRoom}` });
   }
+  const bpIds = new Set<string>();
+  for (const b of blueprints) {
+    if (b.id && bpIds.has(b.id)) { b.error = `同一個家具包內重複的藍圖 ID ${b.id}`; delete b.value; }
+    bpIds.add(b.id);
+  }
+  for (const { bp, ref, dir } of blueprintCovers) {
+    if (!bp.value) continue;
+    const f = isExternalRef(ref) ? undefined : findFile(ref, dir, byPath);
+    const chk = f && checkImage(f);
+    if (f && chk && chk.ok) { bp.cover = f; used.add(f.path); }
+    else fileErrors.push({ path: `${bp.where} › cover`, message: isExternalRef(ref) ? EXTERNAL : f && chk && !chk.ok ? chk.message : `找不到藍圖封面 ${ref}（會改用自動封面）` });
+  }
   const roomIds = new Set<string>();
   for (const r of rooms) {
     if (r.id && roomIds.has(r.id)) { r.error = `同一個家具包內重複的房間 ID ${r.id}`; delete r.room; }
@@ -289,8 +327,9 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
   const imageIds = new Map<string, string>();
   for (const it of items) for (const f of it.images.values()) if (!imageIds.has(f.path)) imageIds.set(f.path, await bytesContentId(f.data));
   if (cover && !imageIds.has(cover.path)) imageIds.set(cover.path, await bytesContentId(cover.data));
+  for (const b of blueprints) if (b.cover && !imageIds.has(b.cover.path)) imageIds.set(b.cover.path, await bytesContentId(b.cover.data));
   const unused = files.filter((f) => !/\.json$/i.test(f.path) && !used.has(f.path) && /\.(png|webp|jpe?g|svg|gif)$/i.test(f.path)).map((f) => f.path);
-  return { items, collections, fileErrors, unused, ignored, manifest, cover, rooms, imageIds };
+  return { items, collections, fileErrors, unused, ignored, manifest, cover, rooms, imageIds, blueprints };
 }
 
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
@@ -362,6 +401,22 @@ function readRoom(raw: unknown, where: string): PackRoom {
   } catch (e) {
     out.error = `不是有效的房間（${(e as Error).message}）`;
   }
+  return out;
+}
+
+function readBlueprint(raw: unknown, where: string): PackBlueprint {
+  const out: PackBlueprint = { where, id: isObj(raw) && typeof raw.id === 'string' ? raw.id.slice(0, 80) : '', name: isObj(raw) && typeof raw.name === 'string' ? raw.name.slice(0, 60) : '', furniture: [] };
+  const bp = JSON.stringify(raw ?? null).length <= PACK_LIMITS.jsonBytes ? sanitizeBlueprint(raw) : undefined;
+  if (!bp) {
+    out.error = isObj(raw) && typeof raw.schemaVersion === 'number' && raw.schemaVersion > 1 ? '藍圖格式比這個版本新，請更新網站' : '不是有效的藍圖';
+    return out;
+  }
+  // player-only fields never travel
+  delete bp.favorite; delete bp.archived; delete bp.cover; delete bp.source;
+  out.value = bp;
+  out.id = bp.id;
+  out.name = bp.name;
+  out.furniture = [...new Set(bp.items.map((i) => i.furnitureId))];
   return out;
 }
 
@@ -540,6 +595,7 @@ export function formatReport(r: ImportReport): string {
   }
   if (r.unused.length) lines.push(`未使用的圖片：${r.unused.join('、')}`);
   if (r.ignored.length) lines.push(`略過的檔案：${r.ignored.join('、')}`);
+  for (const b of r.blueprints) lines.push(`${b.value ? '✓' : '✗'} 藍圖 ${b.name || '(未命名)'} [${b.id || '無 ID'}]  ${b.where}${b.error ? `：${b.error}` : ''}`);
   for (const room of r.rooms) lines.push(`${room.room ? '✓' : '✗'} 房間 ${room.name || '(未命名)'} [${room.id || '無 ID'}]  ${room.where}${room.error ? `：${room.error}` : ''}`);
   return lines.join('\n');
 }

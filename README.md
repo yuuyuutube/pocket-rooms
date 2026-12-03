@@ -39,6 +39,7 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 - 房間大小、背景色、格線開關。
 - 自由三維空間建造：積木（方塊、半方塊、1/8 薄板、長 / 大薄板、長方塊、柱；不透明 / 半透明 / 透明）可以懸空、疊高、貼著其他物件放；高度吸附 1、1/2、1/4、1/8；積木頂面可以擺一般家具；碰撞以真正的三維空間判斷，可做錯視作品。
 - 多選與群組：Shift 點選 / 框選（觸控用縮放列的多選開關）、整組移動 / 旋轉 / 升降 / 複製 / 收回（保留每件的高度與桌上小物，不合法時說明哪一件、為什麼）、建立群組、選取同種家具 / 同高度 / 連同上面的物品、重疊家具清單。
+- 藍圖：把選取的家具（或群組）連同桌上小物存成藍圖（原點、分類、標籤、封面），在收藏欄或藍圖收藏庫整組放置與旋轉（不合法時說明哪一件、為什麼），在測試房間編輯後存成新版本；6 個範例藍圖；藍圖可放進家具包匯入匯出。
 - Undo / Redo、自動儲存（另有手動儲存）、儲存狀態顯示。
 - FURNITURE PACK：匯入家具包 ZIP（預覽、選擇項目、安全更新既有家具、示範房間與依賴檢查、版本更新不讓已布置的家具消失），匯出整個系列（含示範房間、地板壁紙、自動 manifest），可在全新的世界完整重建。
 - 家具收藏圖鑑：大圖瀏覽、搜尋（名稱 / 系列 / 標籤 / 尺寸 / 顏色）與進階篩選、自訂標籤、封存、每件家具用在哪些房間；系列型錄頁、系列編輯與合併、型錄海報 PNG 匯出。
@@ -76,6 +77,7 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 | [docs/FURNITURE_LAB.md](docs/FURNITURE_LAB.md) | 家具工坊：功能、資料流、各子階段說明 |
 | [docs/FURNITURE_CREATION_GUIDE.md](docs/FURNITURE_CREATION_GUIDE.md) | 新增家具的三種流程、AI Agent 交付規則、驗證與匯入 |
 | [docs/FURNITURE_PACK_FORMAT.md](docs/FURNITURE_PACK_FORMAT.md) | 結構化家具檔（STAGE 3）與 FURNITURE PACK：manifest、匯入預覽與更新規則、匯出、安全規則（STAGE 4.3） |
+| [docs/BLUEPRINT_SCHEMA.md](docs/BLUEPRINT_SCHEMA.md) | 藍圖格式：項目、原點、依賴、版本、旋轉、放置、家具包內的藍圖 |
 | [docs/MY_WORLD.md](docs/MY_WORLD.md) | 房間收藏冊：欄位、分類、複製、快照、封面 |
 | [docs/FURNITURE_COLLECTION.md](docs/FURNITURE_COLLECTION.md) | 家具收藏圖鑑、系列型錄、使用紀錄、型錄海報 |
 | [docs/DATA_MIGRATION.md](docs/DATA_MIGRATION.md) | 本機資料盤點、遷移規則、測試資料庫、協作邊界 |

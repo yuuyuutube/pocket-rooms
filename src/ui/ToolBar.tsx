@@ -8,6 +8,7 @@ import { floorMaterial, wallMaterial } from '../art/materials';
 import { rememberBrush } from './Inventory';
 import type { FloorBrush } from '../studio/studio';
 import * as I from './icons';
+import { BlueprintToolBar } from './blueprints/BlueprintToolBar';
 
 export function ToolBar() {
   const [s, studio] = useStudio();
@@ -54,6 +55,8 @@ export function ToolBar() {
       </div>
     );
   }
+
+  if (t.kind === 'blueprint') return <BlueprintToolBar shake={shake} />;
 
   if (t.kind === 'floor') {
     const m = floorMaterial(t.material);

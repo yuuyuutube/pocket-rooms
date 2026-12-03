@@ -47,6 +47,15 @@ export interface PlanRoom {
   error?: string;
 }
 
+export interface PlanBlueprint {
+  index: number;
+  id: string;
+  name: string;
+  /** Local blueprint this pack blueprint already became. */
+  installed?: string;
+  error?: string;
+}
+
 export interface PackPlan {
   manifest?: PackManifest;
   /** new: never installed; upgrade / same / older: compared with the installed version; loose: no manifest. */
@@ -56,6 +65,7 @@ export interface PackPlan {
   /** Installed items the new version no longer contains. They are kept (placed furniture never disappears). */
   removed: Array<{ kind: 'furniture' | 'material'; packId: string; local: string; name: string }>;
   rooms: PlanRoom[];
+  blueprints: PlanBlueprint[];
   /** Dependencies that are not installed (or installed in an older version). */
   missingDeps: Array<{ id: string; name?: string; version?: string; have?: string }>;
   /** The pack was made for a newer game. */
@@ -72,6 +82,8 @@ export interface PlanContext {
   /** Rooms that place this furniture. */
   usage(id: string): number;
   roomExists(id: string): boolean;
+  /** Local blueprints (absent: none are known). */
+  blueprintExists?(id: string): boolean;
   gameVersion: string;
 }
 
@@ -80,6 +92,8 @@ export type ExistingPolicy = 'update' | 'skip' | 'copy';
 export interface PackChoices {
   items: Set<number>;
   rooms: Set<number>;
+  /** Pack blueprints to add (absent: none). */
+  blueprints?: Set<number>;
   existing: ExistingPolicy;
 }
 
@@ -184,6 +198,12 @@ export async function planPack(report: ImportReport, ctx: PlanContext): Promise<
     return { index, id: r.id, name: r.name || r.id, ...(local ? { installed: local } : {}), ...(r.error || !r.room ? { error: r.error ?? '房間無法讀取' } : {}) };
   });
 
+  const blueprints: PlanBlueprint[] = (report.blueprints ?? []).map((b, index) => {
+    const mapped = installed?.blueprints?.[b.id];
+    const local = mapped && ctx.blueprintExists?.(mapped) ? mapped : undefined;
+    return { index, id: b.id, name: b.name || b.id, ...(local ? { installed: local } : {}), ...(b.error || !b.value ? { error: b.error ?? '藍圖無法讀取' } : {}) };
+  });
+
   const missingDeps: PackPlan['missingDeps'] = [];
   for (const d of manifest?.dependencies ?? []) {
     const have = ctx.installed[d.id];
@@ -191,7 +211,7 @@ export async function planPack(report: ImportReport, ctx: PlanContext): Promise<
   }
 
   return {
-    manifest, state, installed, items, removed, rooms, missingDeps,
+    manifest, state, installed, items, removed, rooms, blueprints, missingDeps,
     gameTooOld: !!manifest?.gameVersion && compareVersions(manifest.gameVersion, ctx.gameVersion) > 0,
   };
 }
@@ -214,6 +234,7 @@ export function defaultChoices(plan: PackPlan): PackChoices {
     // an older pack never downgrades by default: only its new items start selected
     items: new Set(plan.items.filter((i) => (plan.state === 'older' ? i.status === 'new' : i.status !== 'same' && i.status !== 'invalid')).map((i) => i.index)),
     rooms: new Set(plan.rooms.filter((r) => !r.error && !r.installed).map((r) => r.index)),
+    blueprints: new Set(plan.blueprints.filter((b) => !b.error && !b.installed).map((b) => b.index)),
     existing: 'update',
   };
 }
@@ -228,8 +249,19 @@ export interface RoomNeeds {
 /** Furniture and floors a pack room needs, under the current choices. */
 export function roomNeeds(report: ImportReport, plan: PackPlan, choices: PackChoices, ctx: PlanContext, roomIndex: number): RoomNeeds {
   const r = report.rooms[roomIndex];
+  if (!r?.room) return { pick: [], missing: [] };
+  return needsOf(r.furniture, r.materials, plan, choices, ctx);
+}
+
+/** Furniture a pack blueprint needs, under the current choices (same rules as rooms). */
+export function blueprintNeeds(report: ImportReport, plan: PackPlan, choices: PackChoices, ctx: PlanContext, index: number): RoomNeeds {
+  const b = report.blueprints?.[index];
+  if (!b?.value) return { pick: [], missing: [] };
+  return needsOf(b.furniture, [], plan, choices, ctx);
+}
+
+function needsOf(furniture: string[], materials: string[], plan: PackPlan, choices: PackChoices, ctx: PlanContext): RoomNeeds {
   const out: RoomNeeds = { pick: [], missing: [] };
-  if (!r?.room) return out;
   const fromDeps = (id: string, kind: 'furniture' | 'materials') => Object.values(ctx.installed).some((p) => {
     const rec = p[kind][id];
     return !!rec && (kind === 'furniture' ? !!ctx.furniture(rec.local) : !!ctx.material(rec.local));
@@ -244,8 +276,8 @@ export function roomNeeds(report: ImportReport, plan: PackPlan, choices: PackCho
     const here = kind === 'furniture' ? !!ctx.furniture(id) || fromDeps(id, 'furniture') : ctx.builtInMaterial(id) || !!ctx.material(id) || fromDeps(id, 'materials');
     if (!here) out.missing.push(id);
   };
-  for (const id of r.furniture) check(id, 'furniture');
-  for (const id of r.materials) check(id, 'material');
+  for (const id of furniture) check(id, 'furniture');
+  for (const id of materials) check(id, 'material');
   return out;
 }
 

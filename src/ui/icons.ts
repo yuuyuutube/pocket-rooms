@@ -24,6 +24,9 @@ export {
   mdiTrayArrowDown, mdiTrayArrowUp, mdiUpdate, mdiCheckAll, mdiCloseCircleOutline, mdiSkipNextOutline, mdiContentDuplicate, mdiPuzzleOutline,
   mdiFileAlertOutline, mdiLoading, mdiPackageVariant, mdiArrowUpBoldCircleOutline, mdiArrowDownBoldCircleOutline, mdiMinusCircleOutline,
   mdiSelectionDrag, mdiSelectionMultiple, mdiGroup, mdiUngroup, mdiSelectAll, mdiFileTreeOutline, mdiFormatAlignMiddle, mdiPlusBoxMultipleOutline,
+  mdiStairs, mdiFlowerOutline, mdiCloudOutline, mdiPartyPopper, mdiHomeCityOutline, mdiSofaSingleOutline, mdiCubeScan, mdiLayersPlus,
+  mdiMapMarkerOutline, mdiContentSavePlusOutline, mdiExitToApp, mdiEyeRefreshOutline, mdiFormatListBulleted,
+  mdiArrowBottomLeftThick, mdiCrosshairsGps, mdiTagMultipleOutline, mdiTextLong,
 } from '@mdi/js';
 
 /** Custom glyphs in a 24x24 box (drawn to match the isometric room). */

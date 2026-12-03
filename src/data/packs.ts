@@ -28,6 +28,8 @@ export interface InstalledPack {
   materials: Record<string, InstalledItem>;
   /** Pack room id -> local room id. */
   rooms: Record<string, string>;
+  /** Pack blueprint id -> local blueprint id (STAGE 4.4). */
+  blueprints?: Record<string, string>;
   history: Array<{ version: string; at: number }>;
 }
 
@@ -54,6 +56,8 @@ export function sanitizeInstalled(v: unknown): Record<string, InstalledPack> {
     if (!ID.test(id) || !isObj(p) || typeof p.version !== 'string') continue;
     const rooms: Record<string, string> = {};
     if (isObj(p.rooms)) for (const [k, r] of Object.entries(p.rooms)) if (ID.test(k) && typeof r === 'string' && ID.test(r)) rooms[k] = r;
+    const blueprints: Record<string, string> = {};
+    if (isObj(p.blueprints)) for (const [k, r] of Object.entries(p.blueprints)) if (ID.test(k) && typeof r === 'string' && ID.test(r)) blueprints[k] = r;
     out[id] = {
       id,
       name: typeof p.name === 'string' ? p.name.slice(0, 40) : id,
@@ -65,6 +69,7 @@ export function sanitizeInstalled(v: unknown): Record<string, InstalledPack> {
       furniture: items(p.furniture),
       materials: items(p.materials),
       rooms,
+      ...(Object.keys(blueprints).length ? { blueprints } : {}),
       history: Array.isArray(p.history)
         ? p.history.filter((h): h is { version: string; at: number } => isObj(h) && typeof h.version === 'string' && typeof h.at === 'number').slice(-30)
         : [],

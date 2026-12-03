@@ -9,6 +9,7 @@ import { useFurnitureThumb } from './thumbs';
 import type { Studio } from '../studio/studio';
 import type { ResolvedInstance } from '../engine/resolve';
 import * as I from './icons';
+import { blueprintSave } from './blueprints/BlueprintSave';
 
 /** Screen rect around several instances. */
 function unionRect(studio: Studio, ids: string[]): DOMRect | undefined {
@@ -92,6 +93,7 @@ export function GroupBar() {
         ? <IconButton icon={I.mdiUngroup} label="解除群組 (Ctrl+Shift+G)" onClick={() => studio.ungroup()} />
         : <IconButton icon={I.mdiGroup} label="建立群組 (Ctrl+G)" onClick={() => studio.makeGroup()} />}
       <IconButton icon={I.mdiPlusBoxMultipleOutline} label="選取更多" active={pop === 'more'} onClick={() => setPop(pop === 'more' ? null : 'more')} />
+      <IconButton icon={I.mdiLayersPlus} label="存成藍圖" onClick={() => void blueprintSave.start(studio)} />
       <span class="bar-sep" />
       <IconButton icon={I.mdiDeleteOutline} label="整組收回 (Delete)" tone="danger" onClick={() => void studio.deleteSelected()} />
       <IconButton icon={I.mdiClose} label="取消選取 (Esc)" tone="ghost" onClick={() => studio.select(null)} />

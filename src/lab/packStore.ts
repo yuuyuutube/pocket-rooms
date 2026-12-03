@@ -7,7 +7,8 @@ import type { FurnitureCatalog } from '../data/catalog';
 import { getAsset } from '../data/assets';
 import { newId } from '../model/room';
 import type { CollectionDef, CustomMaterial, FurnitureDefinition, ImageView, RoomData, Rotation } from '../model/types';
-import { PACK_MANIFEST_KIND, PACK_SCHEMA_VERSION } from './packIO';
+import { BLUEPRINT_FILE_KIND, PACK_MANIFEST_KIND, PACK_SCHEMA_VERSION } from './packIO';
+import type { Blueprint } from '../model/blueprint';
 import { contentHash } from './packPlan';
 import type { InstalledPack } from '../data/packs';
 import { GAME_VERSION } from '../version';
@@ -193,6 +194,8 @@ export interface PackExportOptions {
   materials: CustomMaterial[];
   /** Demo rooms (the first one becomes the series demo room). */
   rooms: RoomData[];
+  /** BLUEPRINTS (STAGE 4.4): custom furniture they use is packed too. */
+  blueprints?: Blueprint[];
   /** The installed record of this pack, if the series came from one: keeps pack ids and versions stable. */
   installed?: InstalledPack;
   now?: Date;
@@ -201,7 +204,7 @@ export interface PackExportOptions {
 export interface PackExportResult {
   zip: Uint8Array;
   manifest: Record<string, unknown>;
-  /** Items added because an included room uses them. */
+  /** Items added because an included room or blueprint uses them. */
   dependencies: { furniture: number; materials: number };
 }
 
@@ -227,6 +230,15 @@ export async function exportPack(o: PackExportOptions, catalog: FurnitureCatalog
       if (!m || materials.some((x) => x.id === id)) continue;
       materials.push(m);
       deps.materials++;
+    }
+  }
+  for (const bp of o.blueprints ?? []) {
+    for (const fid of new Set(bp.items.map((i) => i.furnitureId))) {
+      if (catalog.isBuiltIn(fid) || furniture.some((d) => d.id === fid)) continue;
+      const d = catalog.get(fid);
+      if (!d) throw new Error(`藍圖「${bp.name}」用到找不到的家具 ${fid}`);
+      furniture.push(d);
+      deps.furniture++;
     }
   }
   // local id -> pack id (an item installed as a copy goes back out under its pack id)
@@ -261,6 +273,26 @@ export async function exportPack(o: PackExportOptions, catalog: FurnitureCatalog
     roomFiles.push({ id: room.id, name: room.name, file });
   }
 
+  const bpFiles: Array<{ id: string; name: string; file: string }> = [];
+  for (const b of o.blueprints ?? []) {
+    const bp: Blueprint = JSON.parse(JSON.stringify(b));
+    for (const k of ['favorite', 'archived', 'source', 'cover'] as const) delete bp[k];
+    bp.items = bp.items.map((i) => ({ ...i, furnitureId: ids.get(i.furnitureId) ?? i.furnitureId }));
+    bp.dependencies = bp.dependencies.map((d) => ({ ...d, furnitureId: ids.get(d.furnitureId) ?? d.furnitureId }));
+    const slug = slugify(b.name) || 'blueprint';
+    let base = `blueprints/${slug}`;
+    for (let n = 2; bpFiles.some((x) => x.file === `${base}.json`); n++) base = `blueprints/${slug}-${n}`;
+    let coverFile: string | undefined;
+    const blob = b.cover ? await getAsset(b.cover) : undefined;
+    if (blob) {
+      coverFile = `${base}.${TYPE_EXT[blob.type] ?? 'png'}`;
+      entries.push({ path: coverFile, data: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    const rel = coverFile ? coverFile.slice('blueprints/'.length) : undefined;
+    entries.push({ path: `${base}.json`, data: enc.encode(JSON.stringify({ kind: BLUEPRINT_FILE_KIND, schemaVersion: bp.schemaVersion, blueprint: bp, ...(rel ? { cover: rel } : {}) }, null, 1)) });
+    bpFiles.push({ id: bp.id, name: bp.name, file: `${base}.json` });
+  }
+
   let cover: string | undefined;
   if (o.collection?.cover) {
     const blob = await getAsset(o.collection.cover);
@@ -287,6 +319,7 @@ export async function exportPack(o: PackExportOptions, catalog: FurnitureCatalog
     materials: materials.map((m) => ids.get(m.id) ?? m.id),
     rooms: roomFiles,
     ...(roomFiles.length ? { demoRoom: roomFiles[0].id } : {}),
+    ...(bpFiles.length ? { blueprints: bpFiles } : {}),
     dependencies: [],
   };
   const zip = zipStore([

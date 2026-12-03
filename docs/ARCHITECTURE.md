@@ -140,5 +140,10 @@ public/packs/little-workshop/  範例結構化家具檔（furniture.json + image
 | `ui/HeightPanel.tsx` | 升高 / 降低、刻度軌道（滑鼠與觸控）、吸附間距、自動貼合 |
 | `engine/group.ts` | 整組操作（STAGE 4.4）：只動根、承載物跟著走、整組驗證並回報每件原因 |
 | `ui/GroupBar.tsx` | 多選列：選取清單、整組旋轉 / 升降 / 複製 / 群組 / 收回、選取更多、框選依據；單選列的重疊清單 |
+| `model/blueprint.ts` | 藍圖型別、`sanitizeBlueprint`、分類與限制（STAGE 4.4b，`docs/BLUEPRINT_SCHEMA.md`） |
+| `engine/blueprint.ts` | `captureBlueprint`（支撐檢查）、`anchorFor`、`supportedRotations` / `rotateBlueprint`、`placeBlueprint`（逐件驗證，新 id）；純函式 |
+| `data/blueprints.ts` | `blueprints` store、變更通知、範例藍圖愛心、`nextVersion` |
+| `content/blueprints.ts` | 6 個唯讀範例藍圖（由內建家具擷取） |
+| `ui/blueprints/*` | 藍圖工具列（工作室 `tool.kind === 'blueprint'`）、存成藍圖面板、藍圖收藏庫與詳細頁、測試房間編輯（sandbox，`sandboxControl.actions`） |
 
 高度預覽與放置都在世界座標完成，所以與相機縮放無關；每次放置或調整高度只產生一個 Undo 步驟。

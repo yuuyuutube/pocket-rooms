@@ -1224,3 +1224,42 @@ div.pack-detail .tbtn { display: inline-flex; align-items: center; gap: 4px; hei
 .menu-row:hover { background: var(--ui-2); }
 .menu-sep { height: 2px; margin: 4px 6px; border-radius: 2px; background: var(--line); }
 .sel-more .seg { align-self: center; }
+
+/* ---------------------------------------------------------- BLUEPRINTS (STAGE 4.4) */
+.bp-thumb { display: grid; place-items: center; overflow: hidden; color: var(--ink-2); }
+.bp-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.ibtn.is-muted { opacity: 0.45; }
+.sel-count.is-bad { background: #fdf0f1; color: var(--danger); }
+.sel-count.is-bad.is-on { box-shadow: inset 0 0 0 2px var(--danger); }
+.bp-issue { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px; border-radius: 10px; font-size: 13.5px; color: var(--ink-2); }
+.bp-issue > svg { flex: none; color: var(--accent-ink); }
+.bp-issue.is-bad > svg { color: var(--danger); }
+.bp-issue b { color: var(--ink); font-weight: 800; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-preview { aspect-ratio: 4 / 3; }
+.bp-preview > span { display: grid; place-items: center; width: 100%; height: 100%; }
+.bp-stats { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 8px; padding: 4px 10px; border-radius: 12px; background: color-mix(in srgb, var(--ui) 90%, transparent); font-size: 12.5px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.bp-stats > span { display: inline-flex; align-items: center; gap: 3px; }
+.bp-roots { display: flex; flex-wrap: wrap; gap: 6px; }
+.bp-root { width: 52px; height: 52px; padding: 4px; border: 0; border-radius: 12px; background: var(--ui-2); cursor: pointer; display: grid; place-items: center; }
+.bp-root img { max-width: 100%; max-height: 100%; object-fit: contain; pointer-events: none; }
+.bp-root.is-on { box-shadow: 0 0 0 3px var(--accent); background: #fff; }
+.bp-custom { display: flex; flex-wrap: wrap; gap: 6px; }
+.num-step { display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 0 4px 0 8px; border-radius: 12px; background: var(--ui-2); color: var(--accent-ink); }
+.num-step button { width: 32px; height: 32px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; }
+.num-step button:disabled { opacity: 0.35; cursor: default; }
+@media (hover: hover) { .num-step button:not(:disabled):hover { background: var(--ui); color: var(--ink); } }
+.num-val { min-width: 38px; text-align: center; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bp-deps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.bp-dep { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border-radius: 12px; background: var(--ui-2); min-width: 0; font-size: 13px; font-weight: 800; }
+.bp-dep-img { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--ui); color: var(--ink-2); }
+.bp-dep-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.bp-dep-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-dep-n { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.bp-dep.is-missing { background: #fdf0f1; color: var(--danger); }
+.bp-dep.is-archived > svg, .bp-dep.is-changed > svg { color: var(--accent-ink); }
+.pack-bp-cover { flex: none; width: 56px; height: 42px; object-fit: contain; border-radius: 10px; background: var(--ui-2); }
+.bp-tile > span:first-child, .bp-tile > img { width: 100%; height: 100%; display: grid; place-items: center; object-fit: contain; color: var(--ink-2); }
+.bp-tile .tile-kind { color: var(--accent); }
+.bp-lib-tile { color: var(--accent-ink); }
+.bp-card .room-thumb > span { display: grid; place-items: center; width: 100%; height: 100%; color: var(--line); }
+.bp-library .world-head > svg { color: var(--accent-ink); }

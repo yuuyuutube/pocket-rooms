@@ -4,6 +4,7 @@ import { useDismiss, useStudio, useViewport } from './hooks';
 import { Icon, IconButton, swatchStyle } from './components/controls';
 import * as I from './icons';
 import { SelList, SelectMore } from './GroupBar';
+import { blueprintSave } from './blueprints/BlueprintSave';
 
 export function SelectionBar() {
   const [s, studio] = useStudio();
@@ -47,6 +48,7 @@ export function SelectionBar() {
   const variants = sel.def.variants;
   const cur = sel.inst.variant ?? variants[0]?.id;
   const fav = s.favorites.includes(sel.def.id);
+  const carries = s.room.furnitureInstances.some((i) => i.parentInstanceId === sel.inst.instanceId);
 
   return (
     <div ref={ref} class={`selbar ${shake ? 'shake' : ''}`} style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
@@ -78,6 +80,7 @@ export function SelectionBar() {
         <IconButton icon={I.mdiLayersOutline} label="重疊在這裡的家具" active={pop === 'stack'} onClick={() => setPop(pop === 'stack' ? null : 'stack')} />
       )}
       <IconButton icon={I.mdiPlusBoxMultipleOutline} label="選取更多" active={pop === 'more'} onClick={() => setPop(pop === 'more' ? null : 'more')} />
+      {carries && <IconButton icon={I.mdiLayersPlus} label="連同上面的物品存成藍圖" onClick={() => void blueprintSave.start(studio)} />}
       <IconButton icon={fav ? I.mdiHeart : I.mdiHeartOutline} label={fav ? '取消最愛' : '加入最愛'} active={fav} onClick={() => studio.toggleFavorite(sel.def.id)} />
       <div class="pop-anchor" ref={infoRef}>
         <IconButton icon={I.mdiInformationOutline} label="資訊" active={info} onClick={() => setInfo(!info)} />

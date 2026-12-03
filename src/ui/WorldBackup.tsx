@@ -38,6 +38,7 @@ const ROWS: Array<{ key: keyof BackupCounts; icon: string; label: string }> = [
   { key: 'materials', icon: I.mdiTextureBox, label: '自製地板與壁紙' },
   { key: 'collections', icon: I.mdiShapeOutline, label: '系列' },
   { key: 'drafts', icon: I.mdiPencilRuler, label: '工坊草稿' },
+  { key: 'blueprints', icon: I.mdiLayersTripleOutline, label: '藍圖' },
   { key: 'assets', icon: I.mdiImageMultipleOutline, label: '圖片' },
   { key: 'kv', icon: I.mdiCogOutline, label: '偏好設定' },
 ];

@@ -15,8 +15,9 @@ import type { FloorBrush, Studio } from '../studio/studio';
 import { EXTERIORS, type ExteriorDefinition } from '../content/exteriors';
 import { CURRENT_RELEASE } from '../content/releases';
 import { exteriorThumb } from '../art/exterior';
+import { BlueprintCover, blueprintLibrary, useBlueprints } from './blueprints/common';
 
-type TabId = 'all' | 'new' | 'exterior' | 'recent' | 'fav' | Exclude<CategoryId, 'rug'> | 'floor' | 'wallpaper' | 'series';
+type TabId = 'all' | 'new' | 'exterior' | 'recent' | 'fav' | Exclude<CategoryId, 'rug'> | 'floor' | 'wallpaper' | 'series' | 'blueprints';
 
 const TABS: Array<{ id: TabId; icon: string; label: string }> = [
   { id: 'all', icon: I.mdiViewGridOutline, label: '全部' },
@@ -34,6 +35,7 @@ const TABS: Array<{ id: TabId; icon: string; label: string }> = [
   { id: 'small', icon: I.mdiTeddyBear, label: '小物' },
   { id: 'wall', icon: I.mdiImageFrame, label: '壁掛' },
   { id: 'block', icon: I.mdiCubeOutline, label: '積木' },
+  { id: 'blueprints', icon: I.mdiLayersTripleOutline, label: '藍圖' },
   { id: 'floor', icon: I.mdiFloorPlan, label: '地板' },
   { id: 'wallpaper', icon: I.mdiWallpaper, label: '壁紙' },
   { id: 'exterior', icon: I.mdiForestOutline, label: '房間外景' },
@@ -94,7 +96,7 @@ export function Inventory({ open, onToggle, onCollection }: { open: boolean; onT
   }, [tab, series, query, searching, s.recents, s.favorites, defs]);
 
   const tool = s.tool;
-  const empty = !items.furniture.length && !items.floors?.length && !items.walls?.length && !items.exteriors?.length && tab !== 'exterior';
+  const empty = !items.furniture.length && !items.floors?.length && !items.walls?.length && !items.exteriors?.length && tab !== 'exterior' && !(tab === 'blueprints' && !searching);
   const emptyIcon = searching ? I.mdiMagnify : TABS.find((t) => t.id === tab)?.icon ?? I.mdiViewGridOutline;
 
   // mouse wheel scrolls the horizontal rows
@@ -164,6 +166,7 @@ export function Inventory({ open, onToggle, onCollection }: { open: boolean; onT
           )}
           <div ref={gridRef} class={`inv-grid ${tab === 'series' && !searching ? 'is-short' : ''}`}>
             {tab === 'exterior' && !searching && <button type="button" class={`tile ${!s.room.environmentSettings.exterior ? 'is-active' : ''}`} aria-label="純色背景" data-tip="純色背景" onClick={() => studio.setExterior()}><Icon path={I.mdiPaletteSwatchOutline} size={32} /></button>}
+            {tab === 'blueprints' && !searching && <BlueprintTiles studio={studio} />}
             {empty && (
               <div class="inv-empty" aria-hidden="true">
                 <Icon path={emptyIcon} size={40} />
@@ -206,6 +209,28 @@ export function Inventory({ open, onToggle, onCollection }: { open: boolean; onT
         </div>
       )}
     </div>
+  );
+}
+
+/** Blueprint tiles: the library first, then favourites, the player's own and the samples. */
+function BlueprintTiles({ studio }: { studio: Studio }) {
+  const [s] = useStudio();
+  const { mine, samples } = useBlueprints();
+  const live = [...mine.filter((b) => !b.archived), ...samples];
+  const list = [...live.filter((b) => b.favorite), ...live.filter((b) => !b.favorite)];
+  const active = s.tool.kind === 'blueprint' ? s.tool.id : undefined;
+  return (
+    <>
+      <button type="button" class="tile bp-lib-tile" aria-label="藍圖庫" data-tip="藍圖庫" onClick={() => blueprintLibrary.open()}>
+        <Icon path={I.mdiBookshelf} size={30} />
+      </button>
+      {list.map((b) => (
+        <button type="button" key={b.id} class={`tile bp-tile ${active === b.id ? 'is-active' : ''}`} aria-label={b.name} data-tip={b.name} onClick={() => studio.startBlueprint(b)}>
+          <BlueprintCover bp={b} catalog={studio.catalog} />
+          {b.favorite && <span class="tile-kind" aria-hidden="true"><Icon path={I.mdiHeart} size={13} /></span>}
+        </button>
+      ))}
+    </>
   );
 }
 

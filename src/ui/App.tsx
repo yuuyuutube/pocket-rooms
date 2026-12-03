@@ -16,6 +16,9 @@ import { DialogHost, ToastHost, TooltipHost } from './components/overlays';
 import { captureAutoThumb } from './autoThumb';
 import { Tour, TOUR_STEPS, type TourStep } from './Tour';
 import { prefs } from '../data/repo';
+import { BlueprintLibrary } from './blueprints/BlueprintLibrary';
+import { BlueprintSaveSheet, blueprintSave, type SaveOpts } from './blueprints/BlueprintSave';
+import { blueprintLibrary } from './blueprints/common';
 import * as I from './icons';
 
 export const INV_OPEN_H = 206;
@@ -39,6 +42,10 @@ function Shell() {
   const [coverTick, setCoverTick] = useState(0);
   const [lab, setLab] = useState<ComponentType<{ studio: Studio; onClose: () => void }> | null>(null);
   const [collection, setCollection] = useState(false);
+  const [bpLib, setBpLib] = useState<{ focus?: string } | null>(null);
+  const [bpSave, setBpSave] = useState<SaveOpts | null>(null);
+  useEffect(() => blueprintLibrary.register((focus) => { studio.cancel(); setBpLib({ focus }); }), []);
+  useEffect(() => blueprintSave.register((o) => setBpSave(o)), []);
   /** Opens the lab, optionally on one published furniture (from the collection). */
   const openLab = async (publishedId?: string) => {
     studio.cancel();
@@ -114,6 +121,8 @@ function Shell() {
       {world && <WorldPanel coverTick={coverTick} onClose={() => setWorld(false)} />}
       {collection && <CollectionPanel onClose={() => setCollection(false)} onOpenLab={(id) => { setCollection(false); void openLab(id); }} />}
       {Lab && <Lab studio={studio} onClose={() => { setLab(null); studio.refresh(); }} />}
+      {bpLib && <BlueprintLibrary focus={bpLib.focus} onClose={() => setBpLib(null)} />}
+      {bpSave && <BlueprintSaveSheet opts={bpSave} onClose={() => setBpSave(null)} />}
       {tour && <Tour steps={tour} onClose={endTour} />}
     </div>
   );

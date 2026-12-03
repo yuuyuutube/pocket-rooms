@@ -7,6 +7,7 @@
  *  kv          small settings / favourites / recents
  *  drafts      FURNITURE LAB work in progress (v2): never read by rooms
  *  materials   published custom floors / wallpapers (v2)
+ *  blueprints  BLUEPRINT library (v3, STAGE 4.4)
  *
  * Upgrades only ever add stores; existing records are never rewritten by an upgrade.
  * Every store except `kv` and `assets` uses `id` as its key path; WORLD BACKUP relies on that
@@ -14,6 +15,7 @@
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { CollectionDef, CustomMaterial, FurnitureDefinition, RoomData } from '../model/types';
+import type { Blueprint } from '../model/blueprint';
 
 export interface AssetRecord {
   id: string;
@@ -40,6 +42,7 @@ interface PocketDB extends DBSchema {
   kv: { key: string; value: unknown };
   drafts: { key: string; value: DraftRecord };
   materials: { key: string; value: CustomMaterial };
+  blueprints: { key: string; value: Blueprint };
 }
 
 /**
@@ -52,9 +55,9 @@ export function worldName(): string {
   return w && /^[a-z0-9-]{1,32}$/.test(w) ? w : '';
 }
 export const DB_NAME = worldName() ? `pocket-rooms--${worldName()}` : 'pocket-rooms';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 /** Stores whose records are `{ id, ... }` objects, in restore order. */
-export const RECORD_STORES = ['rooms', 'furniture', 'collections', 'materials', 'drafts'] as const;
+export const RECORD_STORES = ['rooms', 'furniture', 'collections', 'materials', 'drafts', 'blueprints'] as const;
 export type RecordStore = (typeof RECORD_STORES)[number];
 export const ALL_STORES = [...RECORD_STORES, 'kv', 'assets'] as const;
 
@@ -71,6 +74,7 @@ export function db(): Promise<IDBPDatabase<PocketDB>> {
         if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
         if (!d.objectStoreNames.contains('drafts')) d.createObjectStore('drafts', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('materials')) d.createObjectStore('materials', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('blueprints')) d.createObjectStore('blueprints', { keyPath: 'id' });
       },
     });
   }

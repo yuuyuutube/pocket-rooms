@@ -13,7 +13,9 @@ import { sanitizeRoom } from '../model/validate';
 import type { CollectionDef, CustomMaterial, FurnitureDefinition, RoomData } from '../model/types';
 import { USER_SERIES } from '../content/collections';
 import { replaceAssets, type ImportReport, type PackFile } from './packIO';
-import { itemAction, roomNeeds, type PackChoices, type PackPlan, type PlanContext } from './packPlan';
+import { blueprintNeeds, itemAction, roomNeeds, type PackChoices, type PackPlan, type PlanContext } from './packPlan';
+import { sanitizeBlueprint, type Blueprint } from '../model/blueprint';
+import { dependenciesOf } from '../engine/blueprint';
 import { saveInstalledPack, type InstalledItem, type InstalledPack } from '../data/packs';
 
 export interface InstallEnv {
@@ -23,6 +25,8 @@ export interface InstallEnv {
   storeImage(f: PackFile): Promise<string>;
   roomExists(id: string): Promise<boolean>;
   putRoom(room: RoomData): Promise<void>;
+  /** Stores one blueprint (STAGE 4.4; absent: pack blueprints are skipped). */
+  putBlueprint?(bp: Blueprint): Promise<void>;
   plan: PlanContext;
   now?: number;
 }
@@ -34,6 +38,8 @@ export interface InstallResult {
   copies: number;
   skipped: number;
   rooms: RoomData[];
+  /** Blueprints added (STAGE 4.4). */
+  blueprints: Blueprint[];
   failed: Array<{ name: string; message: string }>;
   collectionId?: string;
 }
@@ -43,13 +49,13 @@ const unique = <T,>(a: T[]) => [...new Set(a)];
 export async function installPack(report: ImportReport, plan: PackPlan, choices: PackChoices, env: InstallEnv): Promise<InstallResult> {
   const { catalog } = env;
   const now = env.now ?? Date.now();
-  const out: InstallResult = { created: 0, updated: 0, versions: 0, copies: 0, skipped: 0, rooms: [], failed: [] };
+  const out: InstallResult = { created: 0, updated: 0, versions: 0, copies: 0, skipped: 0, rooms: [], blueprints: [], failed: [] };
   const manifest = report.manifest;
   const prev = plan.installed;
   const record: InstalledPack | undefined = manifest ? {
     id: manifest.id, name: manifest.name, version: manifest.version, installedAt: prev?.installedAt ?? now, updatedAt: now,
     ...(prev?.collectionId ? { collectionId: prev.collectionId } : {}), ...(prev?.cover ? { cover: prev.cover } : {}),
-    furniture: { ...prev?.furniture }, materials: { ...prev?.materials }, rooms: { ...prev?.rooms },
+    furniture: { ...prev?.furniture }, materials: { ...prev?.materials }, rooms: { ...prev?.rooms }, blueprints: { ...prev?.blueprints },
     history: [...(prev?.history ?? []), { version: manifest.version, at: now }].slice(-30),
   } : undefined;
 
@@ -153,6 +159,39 @@ export async function installPack(report: ImportReport, plan: PackPlan, choices:
     out.rooms.push(fresh);
     roomIdMap.set(pr.id, fresh.id);
     if (record) record.rooms[pr.id] = fresh.id;
+  }
+
+  // ---------------------------------------------------------------- blueprints (STAGE 4.4)
+  // always added as new blueprints with fresh ids; furniture re-pointed like rooms; nothing existing is replaced
+  const bpIdMap = new Map<string, string>();
+  const chosenBps = plan.blueprints.filter((pb) => !pb.error && choices.blueprints?.has(pb.index) && report.blueprints[pb.index]?.value);
+  for (const pb of chosenBps) bpIdMap.set(pb.id, newId('bp'));
+  for (const pb of env.putBlueprint ? chosenBps : []) {
+    const src = report.blueprints[pb.index];
+    const needs = blueprintNeeds(report, plan, choices, env.plan, pb.index);
+    if (needs.missing.length || needs.pick.length) { out.failed.push({ name: pb.name, message: '藍圖需要的家具沒有一起匯入' }); continue; }
+    try {
+      const fid = (id: string) => furnitureMap.get(id) ?? (catalog.get(id) ? id : depLocal(id, 'furniture') ?? id);
+      const raw: Blueprint = JSON.parse(JSON.stringify(src.value));
+      raw.items = raw.items.map((i) => ({ ...i, furnitureId: fid(i.furnitureId) }));
+      raw.id = bpIdMap.get(pb.id)!;
+      const fam = raw.family && bpIdMap.get(raw.family);
+      if (fam) raw.family = fam; else { delete raw.family; raw.version = 1; }
+      raw.createdAt = now;
+      raw.updatedAt = now;
+      raw.dependencies = dependenciesOf(raw.items, catalog);
+      raw.source = { kind: 'pack', packId: manifest?.id ?? 'loose', version: manifest?.version ?? '', key: pb.id };
+      if (src.cover) {
+        try { raw.cover = await env.storeImage(src.cover); } catch { delete raw.cover; }
+      }
+      const bp = sanitizeBlueprint(raw);
+      if (!bp) throw new Error('藍圖資料無效');
+      await env.putBlueprint!(bp);
+      out.blueprints.push(bp);
+      if (record) record.blueprints![pb.id] = bp.id;
+    } catch (e) {
+      out.failed.push({ name: pb.name, message: (e as Error).message || '匯入失敗' });
+    }
   }
 
   // ---------------------------------------------------------------- the pack's series

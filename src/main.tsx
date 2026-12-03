@@ -54,7 +54,7 @@ async function main() {
   catalog.onChange(() => studio?.refresh());
 
   const input = new InputController(scene.canvas, studio);
-  installShortcuts(studio, input, () => dialogs.isOpen() || !!document.querySelector('.world, .lab, .tour'));
+  installShortcuts(studio, input, () => dialogs.isOpen() || !!document.querySelector('.world, .lab, .tour, .sheet-back'));
 
   if (import.meta.env.DEV) (window as unknown as { __studio: Studio }).__studio = studio;
   render(<App studio={studio} />, uiEl);

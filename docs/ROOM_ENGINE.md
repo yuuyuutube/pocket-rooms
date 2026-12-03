@@ -173,6 +173,10 @@ screen.y = (x + y) × 24 − z × 48
 
 **群組**（`FurnitureInstance.groupId`，選填）：建立群組後，點任何一件會選取整組；在已選取的群組上再點一下只選那一件；Shift 點選會加入 / 移出整組。解除群組只移除 `groupId`。複製時群組 id 會換新。
 
+## 6.3 藍圖放置（STAGE 4.4b，`engine/blueprint.ts`）
+
+藍圖以錨點放在游標位置，所有家具建立新的 instance id，承載物沿用相對欄位接回新的父物件。驗證沿用整組驗證（`validateMoved`，原因同 §6.2），另外檢查：地面家具必須在 z = 0（`ground`）、壁掛家具必須落在它的牆上（`wall`）、定義存在（`missing`）、這個方向每件都有圖（`rotation`）。任何一件不合法 → 整組不能放，逐件說明。懸空與薄板的高度原樣保留，不量化。整組放置是一步 Undo；放完工具保持啟用可連續放。格式與旋轉規則見 `docs/BLUEPRINT_SCHEMA.md`。
+
 ## 7. 前後遮擋（`depthSort.ts`）
 
 每件家具是一個 AABB。兩個 box 的順序用「第一個分離軸」決定：

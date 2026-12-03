@@ -55,6 +55,7 @@ my-pack.zip
   furniture.json             §0 格式：furniture[]、materials[]（地板 / 壁紙）、collections[]
   images/…  originals/…      圖片（PNG / WebP / JPEG）
   rooms/<name>.json          示範房間（選填；與房間匯出相同的 pocket-rooms/room 格式）
+  blueprints/<name>.json     藍圖（選填；pocket-rooms/blueprint，見 BLUEPRINT_SCHEMA.md §11）
   preview/cover.webp         系列封面（選填）
   README.md                  選填，不會被讀取
 ```
@@ -94,7 +95,7 @@ my-pack.zip
 | `furniture[].id` / `.version` | **家具 ID** 與 **家具版本**（整數，內容改變時 +1）。家具定義本身在 `furniture.json`。 |
 | `gameVersion` | 製作時的遊戲版本；比目前的遊戲新時顯示提醒（未知欄位會被驗證剔除）。 |
 | `dependencies` | 需要先安裝的其他家具包；未安裝或版本較舊時在預覽中提醒，房間缺家具時不允許匯入該房間。 |
-| `blueprints` | 只計數；藍圖在 STAGE 4.4 之後才能匯入，預覽會說明略過。 |
+| `blueprints` | `[{ "id", "name", "file" }]`：每個藍圖一個 `pocket-rooms/blueprint` JSON 檔（`blueprints/<名稱>.json`，封面路徑相對於該檔）。格式與安裝規則見 `docs/BLUEPRINT_SCHEMA.md` §11。 |
 
 五種 ID 彼此獨立：家具包 ID ≠ 系列 ID ≠ 家具 ID；家具包版本 ≠ 家具版本。
 
