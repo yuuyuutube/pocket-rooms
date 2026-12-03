@@ -6,7 +6,11 @@
 import type { FurnitureCatalog } from '../data/catalog';
 import { getAsset } from '../data/assets';
 import { newId } from '../model/room';
-import type { CollectionDef, CustomMaterial, FurnitureDefinition, ImageView, Rotation } from '../model/types';
+import type { CollectionDef, CustomMaterial, FurnitureDefinition, ImageView, RoomData, Rotation } from '../model/types';
+import { PACK_MANIFEST_KIND, PACK_SCHEMA_VERSION } from './packIO';
+import { contentHash } from './packPlan';
+import type { InstalledPack } from '../data/packs';
+import { GAME_VERSION } from '../version';
 import { importImageFile } from './imageIO';
 import { newWork, saveDraft, ensureUserSeries, type Work } from './labStore';
 import { replaceAssets, type ImportReport, type PackFile } from './packIO';
@@ -104,6 +108,12 @@ const TYPE_EXT: Record<string, string> = { 'image/png': 'png', 'image/webp': 'we
  * edited again after import (crop, background removal) exactly as before.
  */
 export async function exportItems(items: Array<FurnitureDefinition | CustomMaterial>, catalog: FurnitureCatalog): Promise<Uint8Array> {
+  const { json, files } = await packContent(items, catalog);
+  return zipStore([{ path: 'furniture.json', data: new TextEncoder().encode(JSON.stringify(json, null, 2)) }, ...files]);
+}
+
+/** `furniture.json` + image files for these items. `ids` renames items on the way out (pack ids). */
+async function packContent(items: Array<FurnitureDefinition | CustomMaterial>, catalog: FurnitureCatalog, ids?: Map<string, string>) {
   const files: ZipEntry[] = [];
   const paths = new Map<string, string>();
   const missing: string[] = [];
@@ -139,7 +149,7 @@ export async function exportItems(items: Array<FurnitureDefinition | CustomMater
   for (const it of items) {
     const slug = slugify(it.id) || 'item';
     if ('custom' in it) {
-      const o: Record<string, unknown> = { ...it };
+      const o: Record<string, unknown> = { ...it, id: ids?.get(it.id) ?? it.id };
       delete o.assetId;
       o.file = await fileFor(it.assetId, `images/${slug}`);
       if (it.source) {
@@ -150,6 +160,7 @@ export async function exportItems(items: Array<FurnitureDefinition | CustomMater
       materials.push(o);
     } else {
       const o = JSON.parse(JSON.stringify(it)) as Record<string, unknown>;
+      o.id = ids?.get(it.id) ?? it.id;
       if (it.art.kind === 'image') o.art = { kind: 'image', views: await viewsOut(it.art.views, slug) };
       o.variants = await Promise.all(it.variants.map(async (v) => {
         const vo: Record<string, unknown> = { ...v };
@@ -167,5 +178,122 @@ export async function exportItems(items: Array<FurnitureDefinition | CustomMater
     kind: PACK_KIND, formatVersion: PACK_FORMAT_VERSION, exportedAt: Date.now(), collections,
     ...(furniture.length ? { furniture } : {}), ...(materials.length ? { materials } : {}),
   };
-  return zipStore([{ path: 'furniture.json', data: new TextEncoder().encode(JSON.stringify(json, null, 2)) }, ...files]);
+  return { json, files };
+}
+
+export interface PackExportOptions {
+  packId: string;
+  version: string;
+  name: string;
+  description?: string;
+  creator?: string;
+  /** The series the pack is about (its texts and cover go into the manifest). */
+  collection?: CollectionDef;
+  furniture: FurnitureDefinition[];
+  materials: CustomMaterial[];
+  /** Demo rooms (the first one becomes the series demo room). */
+  rooms: RoomData[];
+  /** The installed record of this pack, if the series came from one: keeps pack ids and versions stable. */
+  installed?: InstalledPack;
+  now?: Date;
+}
+
+export interface PackExportResult {
+  zip: Uint8Array;
+  manifest: Record<string, unknown>;
+  /** Items added because an included room uses them. */
+  dependencies: { furniture: number; materials: number };
+}
+
+/**
+ * A complete FURNITURE PACK: manifest.json + furniture.json + images + demo rooms + cover.
+ * Built-in furniture is never packed (every game has it). Custom furniture and floors that
+ * an included room uses are packed automatically, so the pack works in an empty world.
+ */
+export async function exportPack(o: PackExportOptions, catalog: FurnitureCatalog): Promise<PackExportResult> {
+  const furniture = o.furniture.filter((d) => !catalog.isBuiltIn(d.id));
+  const materials = [...o.materials];
+  const deps = { furniture: 0, materials: 0 };
+  for (const r of o.rooms) {
+    for (const i of r.furnitureInstances) {
+      if (catalog.isBuiltIn(i.furnitureId) || furniture.some((d) => d.id === i.furnitureId)) continue;
+      const d = catalog.get(i.furnitureId);
+      if (!d) throw new Error(`房間「${r.name}」用到找不到的家具 ${i.furnitureId}`);
+      furniture.push(d);
+      deps.furniture++;
+    }
+    for (const id of new Set([...r.floorData.tiles, r.wallData.left.wallpaper, r.wallData.right.wallpaper])) {
+      const m = catalog.material(id);
+      if (!m || materials.some((x) => x.id === id)) continue;
+      materials.push(m);
+      deps.materials++;
+    }
+  }
+  // local id -> pack id (an item installed as a copy goes back out under its pack id)
+  const ids = new Map<string, string>();
+  const taken = new Set([...furniture, ...materials].map((x) => x.id));
+  for (const [packId, rec] of [...Object.entries(o.installed?.furniture ?? {}), ...Object.entries(o.installed?.materials ?? {})]) {
+    if (rec.local !== packId && taken.has(rec.local) && !taken.has(packId)) { ids.set(rec.local, packId); taken.add(packId); }
+  }
+  const { json, files } = await packContent([...furniture, ...materials], catalog, ids);
+  const enc = new TextEncoder();
+  const entries: ZipEntry[] = [];
+
+  const versions: Array<{ id: string; version: number }> = [];
+  for (const d of furniture) {
+    const packId = ids.get(d.id) ?? d.id;
+    const rec = o.installed?.furniture[packId];
+    const base = rec?.version ?? 1;
+    versions.push({ id: packId, version: rec && rec.local === d.id && (await contentHash(d)) !== rec.hash ? base + 1 : base });
+  }
+
+  const roomFiles: Array<{ id: string; name: string; file: string }> = [];
+  for (const r of o.rooms) {
+    const room: RoomData = JSON.parse(JSON.stringify(r));
+    for (const k of ['thumbnail', 'snapshot', 'favorite', 'archived', 'categoryId', 'lastOpenedAt', 'origin'] as const) delete room[k];
+    room.furnitureInstances = room.furnitureInstances.map((i) => ({ ...i, furnitureId: ids.get(i.furnitureId) ?? i.furnitureId }));
+    room.floorData = { tiles: room.floorData.tiles.map((t) => ids.get(t) ?? t) };
+    room.wallData.left.wallpaper = ids.get(room.wallData.left.wallpaper) ?? room.wallData.left.wallpaper;
+    room.wallData.right.wallpaper = ids.get(room.wallData.right.wallpaper) ?? room.wallData.right.wallpaper;
+    let file = `rooms/${slugify(r.name) || 'room'}.json`;
+    for (let n = 2; roomFiles.some((x) => x.file === file); n++) file = `rooms/${slugify(r.name) || 'room'}-${n}.json`;
+    entries.push({ path: file, data: enc.encode(JSON.stringify({ kind: 'pocket-rooms/room', schemaVersion: room.schemaVersion, room }, null, 1)) });
+    roomFiles.push({ id: room.id, name: room.name, file });
+  }
+
+  let cover: string | undefined;
+  if (o.collection?.cover) {
+    const blob = await getAsset(o.collection.cover);
+    if (blob) {
+      cover = `preview/cover.${TYPE_EXT[blob.type] ?? 'png'}`;
+      entries.push({ path: cover, data: new Uint8Array(await blob.arrayBuffer()) });
+    }
+  }
+
+  const c = o.collection;
+  const manifest: Record<string, unknown> = {
+    kind: PACK_MANIFEST_KIND,
+    schemaVersion: PACK_SCHEMA_VERSION,
+    id: o.packId,
+    version: o.version,
+    name: o.name,
+    ...(o.description ? { description: o.description } : {}),
+    ...(o.creator ? { creator: o.creator } : {}),
+    releasedAt: (o.now ?? new Date()).toISOString().slice(0, 10),
+    gameVersion: GAME_VERSION,
+    ...(c ? { collection: Object.fromEntries(Object.entries({ id: c.id, name: c.name, subtitle: c.subtitle, description: c.description, color: c.color, creator: c.creator }).filter(([, v]) => v !== undefined)) } : {}),
+    ...(cover ? { cover } : {}),
+    furniture: versions,
+    materials: materials.map((m) => ids.get(m.id) ?? m.id),
+    rooms: roomFiles,
+    ...(roomFiles.length ? { demoRoom: roomFiles[0].id } : {}),
+    dependencies: [],
+  };
+  const zip = zipStore([
+    { path: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) },
+    { path: 'furniture.json', data: enc.encode(JSON.stringify(json, null, 2)) },
+    ...entries,
+    ...files,
+  ], o.now);
+  return { zip, manifest, dependencies: deps };
 }

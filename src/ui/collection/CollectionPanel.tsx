@@ -11,6 +11,7 @@ import * as I from '../icons';
 import type { CategoryId, FurnitureDefinition } from '../../model/types';
 import { roomsRepo } from '../../data/repo';
 import { buildUsageIndex, type UsageIndex } from '../../data/furnitureUsage';
+import { PackImportButton } from './PackImport';
 import { FURNITURE_CATEGORY_LABEL, TRAITS, addedAt, matchesQuery, matchesTraits, type SearchContext, type TraitId } from '../../data/furnitureSearch';
 import { CATEGORY_ORDER, CollectionTile, FURNITURE_CATEGORY_ICON } from './shared';
 import { FurnitureSheet } from './FurnitureSheet';
@@ -161,6 +162,11 @@ export function CollectionPanel({ onClose, onOpenLab }: { onClose: () => void; o
             </div>
           </>
         )}
+        {!series && <PackImportButton onInstalled={(id) => {
+          void loadUsage();
+          setView('series');
+          if (id && catalog.collection(id)) setSeries(id);
+        }} />}
         {view === 'series' && !series && (
           <IconButton icon={I.mdiBookPlusOutline} label="新系列" tone="accent" onClick={async () => {
             const name = await dialogs.prompt({ value: '', placeholder: '系列名稱', ok: '建立' });

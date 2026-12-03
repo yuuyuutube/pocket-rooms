@@ -7,7 +7,9 @@
  * referenced by placeholders `file:<path>`), issues with exact paths, duplicates, review notes.
  * Nothing here executes imported content: JSON is parsed, images are only sniffed.
  */
-import type { CollectionDef, CustomMaterial, FurnitureDefinition, ImageView, Rotation } from '../model/types';
+import type { CollectionDef, CustomMaterial, FurnitureDefinition, ImageView, RoomData, Rotation } from '../model/types';
+import { sanitizeCollection } from '../model/collection';
+import { sanitizeRoom } from '../model/validate';
 import { checkCustomMaterial, checkFurnitureDefinition, LIMITS, type Issue } from '../model/furnitureSchema';
 import { imageHeader } from './imageOps';
 import { isZip, unzip } from './zip';
@@ -45,7 +47,81 @@ export interface ImportReport {
   fileErrors: Array<{ path: string; message: string }>;
   /** Images nothing refers to. */
   unused: string[];
+  /** Files that are neither JSON nor images (scripts, HTML, ...): never read, never stored. */
+  ignored: string[];
+  /** FURNITURE PACK (STAGE 4.3): present when the files include a `manifest.json`. */
+  manifest?: PackManifest;
+  /** Cover / preview image from the manifest. */
+  cover?: PackFile;
+  /** Demo rooms (`pocket-rooms/room` files). */
+  rooms: PackRoom[];
+  /** Content id (same formula as stored assets) of every image an item uses, by file path. */
+  imageIds: Map<string, string>;
 }
+
+export const PACK_MANIFEST_KIND = 'pocket-rooms/pack';
+export const PACK_SCHEMA_VERSION = 1;
+export const PACK_ID = /^[a-z0-9][a-z0-9_.-]{0,60}$/i;
+export const PACK_VERSION = /^\d{1,6}(\.\d{1,6}){0,3}$/;
+
+/** `manifest.json`: who made the pack and what it contains. Ids: pack id ≠ series id ≠ furniture ids. */
+export interface PackManifest {
+  id: string;
+  schemaVersion: number;
+  /** Pack version, e.g. 1.1.0 (furniture keep their own `version` in `furniture`). */
+  version: string;
+  name: string;
+  description?: string;
+  creator?: string;
+  releasedAt?: string;
+  /** Lowest game version the pack was made for. */
+  gameVersion?: string;
+  /** The series the furniture belongs to (CollectionDef fields; the cover is a file). */
+  collection?: CollectionDef;
+  /** Furniture listing: id + furniture version (integer, bumped when the item changes). */
+  furniture: Array<{ id: string; version?: number }>;
+  /** Floor / wallpaper ids. */
+  materials: string[];
+  /** Pack room id shown as the series demo room. */
+  demoRoom?: string;
+  /** Other packs this one expects (their furniture is used, not included). */
+  dependencies: Array<{ id: string; name?: string; version?: string }>;
+  /** Blueprint entries (counted; blueprints arrive with STAGE 4.4). */
+  blueprints: number;
+}
+
+export interface PackRoom {
+  where: string;
+  /** Room id inside the pack. */
+  id: string;
+  name: string;
+  room?: RoomData;
+  error?: string;
+  /** Furniture ids the room places (unique). */
+  furniture: string[];
+  /** Floor / wallpaper ids the room uses (unique). */
+  materials: string[];
+}
+
+/** Numeric dotted version comparison (1.10 > 1.9; missing parts are 0). */
+export function compareVersions(a: string, b: string): number {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+/** Same id formula as `contentId` in data/assets.ts, so a pack image can be matched to a stored asset. */
+export async function bytesContentId(data: Uint8Array): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data as BufferSource));
+  return 'img-' + [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A reference to anything outside the pack (http:, data:, javascript:, //host ...). */
+export const isExternalRef = (ref: string) => /^[a-z][a-z0-9+.-]*:/i.test(ref) || ref.startsWith('//');
+const EXTERNAL = '不接受外部資源：只能引用家具包內的檔案';
 
 export interface KnownIds {
   builtIn(id: string): boolean;
@@ -110,7 +186,12 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
   const byPath = new Map(files.map((f) => [f.path.toLowerCase(), f]));
   const collections: CollectionDef[] = [];
   const entries: RawEntry[] = [];
+  const rooms: PackRoom[] = [];
+  let manifest: PackManifest | undefined;
+  let manifestDir = '';
+  let coverRef: string | undefined;
   const dec = new TextDecoder('utf-8', { fatal: false });
+  const ignored = files.filter((f) => !/\.(json|png|webp|jpe?g|svg|gif|md|txt)$/i.test(f.path)).map((f) => f.path);
 
   for (const f of files.filter((x) => /\.json$/i.test(x.path))) {
     if (f.data.length > PACK_LIMITS.jsonBytes) { fileErrors.push({ path: f.path, message: 'JSON 檔太大（上限 4MB）' }); continue; }
@@ -122,6 +203,16 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
       continue;
     }
     const dir = dirOf(f.path);
+    if (isObj(json) && json.kind === PACK_MANIFEST_KIND) {
+      if (manifest) { fileErrors.push({ path: f.path, message: '一個家具包只能有一個 manifest.json' }); continue; }
+      const m = readManifest(json, f.path, fileErrors);
+      if (m) { manifest = m.manifest; coverRef = m.cover; manifestDir = dir; }
+      continue;
+    }
+    if (isObj(json) && json.kind === 'pocket-rooms/room') {
+      rooms.push(readRoom(json.room, f.path));
+      continue;
+    }
     if (isObj(json) && 'kind' in json) {
       if (json.kind !== PACK_KIND) { fileErrors.push({ path: f.path, message: `不認得的檔案類型 ${String(json.kind)}（需要 ${PACK_KIND}）` }); continue; }
       const v = json.formatVersion;
@@ -150,6 +241,7 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
     }
   }
   if (!files.some((x) => /\.json$/i.test(x.path)) && !fileErrors.length) fileErrors.push({ path: '', message: '沒有找到 furniture.json' });
+  if (rooms.length > 50) { fileErrors.push({ path: '', message: `房間太多（${rooms.length}，上限 50）` }); rooms.length = 50; }
   if (entries.length > PACK_LIMITS.items) {
     fileErrors.push({ path: '', message: `一次最多匯入 ${PACK_LIMITS.items} 件（目前 ${entries.length}）` });
     entries.length = PACK_LIMITS.items;
@@ -175,8 +267,102 @@ export async function readPack(input: PackFile[], known: KnownIds): Promise<Impo
     }
     return item;
   });
+  let cover: PackFile | undefined;
+  if (coverRef) {
+    const f = isExternalRef(coverRef) ? undefined : findFile(coverRef, manifestDir, byPath);
+    const chk = f && checkImage(f);
+    if (!f || !chk) fileErrors.push({ path: 'manifest.json › cover', message: isExternalRef(coverRef) ? EXTERNAL : `找不到封面圖片 ${coverRef}` });
+    else if (!chk.ok) fileErrors.push({ path: f.path, message: chk.message });
+    else { cover = f; used.add(f.path); }
+  }
+  if (manifest?.collection && !collections.some((c) => c.id === manifest!.collection!.id)) collections.unshift(manifest.collection);
+  if (manifest) {
+    const have = new Set(items.filter((i) => i.kind === 'furniture').map((i) => i.id));
+    for (const { id } of manifest.furniture) if (!have.has(id)) fileErrors.push({ path: 'manifest.json › furniture', message: `manifest 列出的家具 ${id} 不在家具檔裡` });
+    if (manifest.demoRoom && !rooms.some((r) => r.id === manifest!.demoRoom)) fileErrors.push({ path: 'manifest.json › demoRoom', message: `找不到示範房間 ${manifest.demoRoom}` });
+  }
+  const roomIds = new Set<string>();
+  for (const r of rooms) {
+    if (r.id && roomIds.has(r.id)) { r.error = `同一個家具包內重複的房間 ID ${r.id}`; delete r.room; }
+    roomIds.add(r.id);
+  }
+  const imageIds = new Map<string, string>();
+  for (const it of items) for (const f of it.images.values()) if (!imageIds.has(f.path)) imageIds.set(f.path, await bytesContentId(f.data));
+  if (cover && !imageIds.has(cover.path)) imageIds.set(cover.path, await bytesContentId(cover.data));
   const unused = files.filter((f) => !/\.json$/i.test(f.path) && !used.has(f.path) && /\.(png|webp|jpe?g|svg|gif)$/i.test(f.path)).map((f) => f.path);
-  return { items, collections, fileErrors, unused };
+  return { items, collections, fileErrors, unused, ignored, manifest, cover, rooms, imageIds };
+}
+
+const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+
+function readManifest(json: Record<string, unknown>, path: string, errors: ImportReport['fileErrors']): { manifest: PackManifest; cover?: string } | undefined {
+  const err = (message: string) => { errors.push({ path, message }); };
+  const v = json.schemaVersion;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) { err('schemaVersion 必須是正整數'); return undefined; }
+  if (v > PACK_SCHEMA_VERSION) { err(`不支援的家具包格式 ${v}（目前支援到 ${PACK_SCHEMA_VERSION}），請更新網站`); return undefined; }
+  if (typeof json.id !== 'string' || !PACK_ID.test(json.id)) { err('家具包需要 id（英數字與 . _ -）'); return undefined; }
+  const name = text(json.name, 40);
+  if (!name) { err('家具包需要 name'); return undefined; }
+  const version = typeof json.version === 'string' && PACK_VERSION.test(json.version) ? json.version : undefined;
+  if (!version) err('version 必須是像 1.0.0 的版本號，先當作 1.0.0');
+  const m: PackManifest = { id: json.id, schemaVersion: v, version: version ?? '1.0.0', name, furniture: [], materials: [], dependencies: [], blueprints: 0 };
+  const description = text(json.description, 400), creator = text(json.creator, 40);
+  if (description) m.description = description;
+  if (creator) m.creator = creator;
+  if (typeof json.releasedAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(json.releasedAt)) m.releasedAt = json.releasedAt.slice(0, 10);
+  if (typeof json.gameVersion === 'string' && PACK_VERSION.test(json.gameVersion)) m.gameVersion = json.gameVersion;
+  let cover = typeof json.cover === 'string' ? json.cover : undefined;
+  if (json.collection !== undefined) {
+    const raw = isObj(json.collection) ? json.collection : {};
+    const c = sanitizeCollection({ color: '#f4a7b9', ...raw, cover: undefined, items: undefined, demoRoom: undefined, archived: undefined });
+    if (!c) err('collection 需要 id 與 name');
+    else {
+      m.collection = { ...c, version: m.version };
+      if (m.creator && !c.creator) m.collection.creator = m.creator;
+      if (m.releasedAt && !c.releasedAt) m.collection.releasedAt = Date.parse(m.releasedAt) || undefined;
+      if (!m.collection.releasedAt) delete m.collection.releasedAt;
+      if (typeof raw.cover === 'string') cover ??= raw.cover;
+    }
+  }
+  if (Array.isArray(json.furniture)) {
+    for (const x of json.furniture.slice(0, PACK_LIMITS.items)) {
+      const id = typeof x === 'string' ? x : isObj(x) && typeof x.id === 'string' ? x.id : '';
+      if (!id) continue;
+      const ver = isObj(x) && typeof x.version === 'number' && Number.isInteger(x.version) && x.version > 0 ? x.version : undefined;
+      m.furniture.push(ver ? { id, version: ver } : { id });
+    }
+  }
+  if (Array.isArray(json.materials)) m.materials = json.materials.filter((x): x is string => typeof x === 'string').slice(0, PACK_LIMITS.items);
+  if (Array.isArray(json.dependencies)) {
+    for (const d of json.dependencies.slice(0, 50)) {
+      if (!isObj(d) || typeof d.id !== 'string' || !PACK_ID.test(d.id)) { err('dependencies 需要家具包 id'); continue; }
+      const dep: PackManifest['dependencies'][number] = { id: d.id };
+      const dn = text(d.name, 40);
+      if (dn) dep.name = dn;
+      if (typeof d.version === 'string' && PACK_VERSION.test(d.version)) dep.version = d.version;
+      m.dependencies.push(dep);
+    }
+  }
+  if (typeof json.demoRoom === 'string') m.demoRoom = json.demoRoom;
+  if (Array.isArray(json.blueprints)) m.blueprints = json.blueprints.length;
+  return { manifest: m, cover };
+}
+
+function readRoom(raw: unknown, where: string): PackRoom {
+  const out: PackRoom = { where, id: isObj(raw) && typeof raw.id === 'string' ? raw.id : '', name: isObj(raw) && typeof raw.name === 'string' ? raw.name.slice(0, 40) : '', furniture: [], materials: [] };
+  try {
+    const room = sanitizeRoom(raw);
+    // a pack room becomes a fresh room: player-only fields never travel
+    delete room.thumbnail; delete room.snapshot; delete room.favorite; delete room.archived; delete room.categoryId; delete room.lastOpenedAt; delete room.origin;
+    out.room = room;
+    out.id = room.id;
+    out.name = room.name;
+    out.furniture = [...new Set(room.furnitureInstances.map((i) => i.furnitureId))];
+    out.materials = [...new Set([...room.floorData.tiles, room.wallData.left.wallpaper, room.wallData.right.wallpaper])];
+  } catch (e) {
+    out.error = `不是有效的房間（${(e as Error).message}）`;
+  }
+  return out;
 }
 
 /** Finds the file a reference points at (relative to the JSON's folder, then by unique name). */
@@ -207,6 +393,7 @@ function readFurniture(e: RawEntry, byPath: Map<string, PackFile>, used: Set<str
 
   const attach = (ref: unknown, path: string, byAsset?: string): string | undefined => {
     let f: PackFile | undefined;
+    if (typeof ref === 'string' && isExternalRef(ref)) { item.issues.push({ level: 'error', path, message: EXTERNAL }); return undefined; }
     if (typeof ref === 'string' && ref) {
       f = findFile(ref, e.dir, byPath);
       if (!f) { item.issues.push({ level: 'error', path, message: `找不到圖片檔 ${ref}` }); return undefined; }
@@ -270,6 +457,7 @@ function readMaterial(e: RawEntry, byPath: Map<string, PackFile>, used: Set<stri
   item.id = typeof raw.id === 'string' ? raw.id : '';
   item.name = typeof raw.name === 'string' ? raw.name : '';
   const take = (ref: unknown, path: string, asset?: string) => {
+    if (typeof ref === 'string' && isExternalRef(ref)) { item.issues.push({ level: 'error', path, message: EXTERNAL }); return undefined; }
     const f = typeof ref === 'string' && ref ? findFile(ref, e.dir, byPath) : asset ? findByAsset(asset, byPath) : undefined;
     if (!f) { if (ref || asset) item.issues.push({ level: 'error', path, message: `找不到圖片檔 ${String(ref ?? asset)}` }); return undefined; }
     used.add(f.path);
@@ -319,6 +507,7 @@ function reviewFurniture(d: FurnitureDefinition, sizes: Map<string, { w: number;
     if (missing.length) out.push(`方向 ${missing.join('、')} 沒有圖片`);
   }
   d.variants.forEach((v, i) => check(v.views, `variants[${i}].views`));
+  if (d.functions?.length) out.push(`功能設定 ${d.functions.map((f) => f.functionId).join('、')}：只保存資料，不會執行任何程式`);
   if (d.surfaces.length && !d.collisionVolumes && d.surfaces.some((s) => s.z < d.height - 1e-6)) out.push('有低於頂部的承載面但沒有分層碰撞體，可能被自己的碰撞擋住');
   return out;
 }
@@ -350,5 +539,7 @@ export function formatReport(r: ImportReport): string {
     for (const x of i.review) lines.push(`    檢查 ${x}`);
   }
   if (r.unused.length) lines.push(`未使用的圖片：${r.unused.join('、')}`);
+  if (r.ignored.length) lines.push(`略過的檔案：${r.ignored.join('、')}`);
+  for (const room of r.rooms) lines.push(`${room.room ? '✓' : '✗'} 房間 ${room.name || '(未命名)'} [${room.id || '無 ID'}]  ${room.where}${room.error ? `：${room.error}` : ''}`);
   return lines.join('\n');
 }

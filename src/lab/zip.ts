@@ -82,18 +82,34 @@ export function zipStore(entries: ZipEntry[], date = new Date()): Uint8Array {
   return out;
 }
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+/**
+ * Inflates one entry, refusing to produce more than `max` bytes: the size in the ZIP header is
+ * written by whoever made the file, so a hostile archive could claim 1KB and expand to gigabytes.
+ */
+async function inflateRaw(data: Uint8Array, max: number): Promise<Uint8Array> {
   const DS = (globalThis as { DecompressionStream?: typeof DecompressionStream }).DecompressionStream;
   if (!DS) throw new Error('此瀏覽器不支援解壓縮 ZIP');
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DS('deflate-raw' as CompressionFormat));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DS('deflate-raw' as CompressionFormat)).getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) { await reader.cancel(); throw new Error('ZIP 內容解壓後比標示的大小還大'); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let p = 0;
+  for (const part of parts) { out.set(part, p); p += part.length; }
+  return out;
 }
 
 /** Limits keep a hostile archive from exhausting memory. */
-export const ZIP_LIMITS = { entries: 2000, totalBytes: 200 * 1024 * 1024 };
+export const ZIP_LIMITS = { entries: 2000, totalBytes: 200 * 1024 * 1024, ratio: 1000 };
 
 /** Reads every file entry (directories skipped). Throws on unsupported or broken archives. */
-export async function unzip(buf: Uint8Array, limits = ZIP_LIMITS): Promise<ZipEntry[]> {
+export async function unzip(buf: Uint8Array, limits: { entries: number; totalBytes: number; ratio?: number } = ZIP_LIMITS): Promise<ZipEntry[]> {
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
@@ -126,8 +142,12 @@ export async function unzip(buf: Uint8Array, limits = ZIP_LIMITS): Promise<ZipEn
     const raw = buf.subarray(start, start + csize);
     let data: Uint8Array;
     if (method === 0) data = raw.slice();
-    else if (method === 8) data = await inflateRaw(raw);
-    else throw new Error(`不支援的壓縮方式（${method}）：${path}`);
+    else if (method === 8) {
+      // a compression ratio no image or JSON reaches is a zip bomb
+      if (usize > Math.max(1024 * 1024, csize * (limits.ratio ?? ZIP_LIMITS.ratio))) throw new Error(`ZIP 壓縮比異常：${path}`);
+      data = await inflateRaw(raw, usize);
+    } else throw new Error(`不支援的壓縮方式（${method}）：${path}`);
+    if (data.length !== usize) throw new Error(`ZIP 內容大小不符：${path}`);
     out.push({ path, data });
   }
   return out;

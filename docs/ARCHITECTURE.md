@@ -56,6 +56,7 @@ src/
     catalog.ts     FurnitureCatalog：內建 + 使用者家具、系列成員、玩家筆記（標籤 / 封存）、合併與複製
     furnitureSearch.ts  收藏搜尋、進階篩選、最近新增
     furnitureUsage.ts   家具 → 房間使用索引（掃描房間，不儲存）
+    packs.ts       已安裝的家具包紀錄（kv installedPacks）
   studio/      編輯控制器
     studio.ts      狀態機：模式、工具、拖曳、擺放、塗地板、建造高度、Undo、存檔
     input.ts       Pointer Events：滑鼠 + 觸控 + 雙指縮放 + 滾輪
@@ -66,7 +67,7 @@ src/
     HeightPanel.tsx  空間建造的高度面板（只在放置 / 選取空間物件時出現）
     WorldBackup.tsx  房間列表的「世界備份」：匯出、還原預覽與確認
     WorldPanel.tsx   MY WORLD 收藏冊（分頁、搜尋、排序、封面卡片）
-    collection/      家具收藏圖鑑：CollectionPanel、FurnitureSheet、SeriesViews、SeriesEditSheet、PosterSheet
+    collection/      家具收藏圖鑑：CollectionPanel、FurnitureSheet、SeriesViews、SeriesEditSheet、PosterSheet、PackImport、PackExportSheet
     world/           RoomSheet（房間頁、快照）、NewRoomSheet（建立房間）、CategoryEditor、common
   lab/         FURNITURE LAB（延遲載入）
     LabApp.tsx     工坊版面：收藏庫、預覽、屬性面板、草稿 / 發布 / 封存
@@ -78,7 +79,9 @@ src/
     materialOps.ts materialPreview.ts LabMaterial.tsx  地板與壁紙工坊
     reference.ts brief.ts BriefView.tsx  參考圖、AI 委託單
     zip.ts         無相依 ZIP 讀寫
-    packIO.ts packStore.ts LabImport.tsx  結構化家具檔：驗證（純函式，CLI 共用）、寫入、匯出、匯入報告
+    packIO.ts packStore.ts LabImport.tsx  結構化家具檔 / 家具包：驗證（純函式，CLI 共用）、manifest 與示範房間、寫入、匯出、匯入報告
+    packPlan.ts    家具包比對：新增 / 相同 / 修改 / 撞 ID / 移除、更新策略、房間依賴（純函式）
+    packInstall.ts 家具包安裝：圖片、家具、材質、示範房間、系列、已安裝紀錄
     editSafety.ts  已發布家具的結構性修改檢查與房間遷移（純函式）
     hooks.ts       工坊擴充點（發布前檢查、測試室、匯入匯出按鈕）
   main.tsx     啟動：開 DB、首次種子資料、建立 scene/studio/input、render App

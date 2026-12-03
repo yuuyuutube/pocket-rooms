@@ -14,7 +14,7 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 | `materials` | `id` | 自製地板 / 壁紙 `CustomMaterial` | `schemaVersion` | 工坊發布 |
 | `drafts` | `id` | 工坊草稿 `{ id, kind, data, publishedId?, savedAt }`；房間不讀 | 依 `data` | 工坊 |
 | `assets` | `id` | 圖片 Blob `{ id, blob, type, createdAt }`；工坊圖片以內容雜湊 `img-<32hex>` 為 id | 無 | 封面、工坊、匯入 |
-| `kv` | 字串 key（out-of-line） | `furnitureMeta`（玩家的家具標籤 / 內建家具封存）、`collectionView`、`posterPrefs`、`roomCategories`、`worldSort`、`favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
+| `kv` | 字串 key（out-of-line） | `furnitureMeta`（玩家的家具標籤 / 內建家具封存）、`installedPacks`（已安裝的家具包：版本、每件對應的本地 ID 與內容雜湊、示範房間、歷史）、`collectionView`、`posterPrefs`、`roomCategories`、`worldSort`、`favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
 
 引用關係（刪除或清理前必須檢查）：
 
@@ -22,6 +22,7 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 - 家具定義 → 圖片（`art.views[n].assetId`、`source` 原圖）、系列（`collectionId`）。
 - 系列 → 封面（`cover`，`assets`）、示範房間（`demoRoom`）、成員（`items`，家具 id；找不到的 id 只是不顯示）。
 - `kv.furnitureMeta` → 家具 id。
+- `kv.installedPacks` → 家具 id、地板 / 壁紙 id、房間 id、系列 id、封面 asset；找不到的本地 id 只表示那件已不存在（比對時視為新家具），讀取時經過 `sanitizeInstalled`。
 - 素材 → 圖片（`assetId`、`source`）。
 - 草稿 → 圖片、對應的已發布 id。
 - `kv.favorites / recents` → 家具 id。

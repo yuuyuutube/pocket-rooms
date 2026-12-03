@@ -17,6 +17,8 @@ import { formatDate } from '../world/common';
 import { CATEGORY_ORDER, CollectionTile, FURNITURE_CATEGORY_ICON, FurnitureThumb, demoRoomOf, roomCoverUrl } from './shared';
 import { SeriesEditSheet } from './SeriesEditSheet';
 import { PosterSheet } from './PosterSheet';
+import { PackExportSheet } from './PackExportSheet';
+import { loadInstalledPacks, packOfSeries, type InstalledPack } from '../../data/packs';
 
 export interface SeriesImages { cover?: string; demo?: string; demoRoom?: RoomMeta }
 
@@ -116,6 +118,9 @@ export function SeriesPage({ seriesId, usage, onOpenFurniture, onPlace, onEnterR
   const [editing, setEditing] = useState(false);
   const [poster, setPoster] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [pack, setPack] = useState<InstalledPack | undefined>();
+  useEffect(() => { void loadInstalledPacks().then((all) => setPack(packOfSeries(all, seriesId))); }, [seriesId, c.version]);
   const members = catalog.seriesItems(seriesId);
   const images = useSeriesImages(c, members, usage);
   const favs = members.filter((d) => s.favorites.includes(d.id));
@@ -152,12 +157,14 @@ export function SeriesPage({ seriesId, usage, onOpenFurniture, onPlace, onEnterR
             <span data-tip="家具數量"><Icon path={I.mdiSofaOutline} size={16} />{members.length}</span>
             {favs.length > 0 && <span data-tip="最愛"><Icon path={I.mdiHeart} size={16} />{favs.length}</span>}
             {release && <span data-tip="發行日期"><Icon path={I.mdiCalendarOutline} size={16} />{formatDate(release)}</span>}
-            {c.version && <span data-tip="系列版本">v{c.version}</span>}
+            {pack ? <span data-tip={`家具包 ${pack.name}・${pack.history.length > 1 ? `更新 ${pack.history.length - 1} 次` : '已安裝'}`}><Icon path={I.mdiPackageVariantClosed} size={16} />v{pack.version}</span>
+              : c.version && <span data-tip="系列版本">v{c.version}</span>}
             {c.creator && <span data-tip="創作者"><Icon path={I.mdiAccountOutline} size={16} />{c.creator}</span>}
           </div>
           <div class="series-actions">
             <IconButton icon={I.mdiImageArea} label="系列型錄海報" onClick={() => setPoster(true)} />
             <IconButton icon={I.mdiPencilOutline} label="系列設定" onClick={() => setEditing(true)} />
+            <IconButton icon={I.mdiTrayArrowUp} label="匯出家具包" onClick={() => setExporting(true)} />
             {!c.builtIn && <IconButton icon={I.mdiPlusCircleOutline} label="加入家具" onClick={() => setPicking(true)} />}
             <IconButton icon={I.mdiArrowUpDown} label="整理家具順序" active={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); }} />
           </div>
@@ -218,6 +225,7 @@ export function SeriesPage({ seriesId, usage, onOpenFurniture, onPlace, onEnterR
 
       {editing && <SeriesEditSheet c={c} members={members} usage={usage} onClose={() => setEditing(false)} onGone={() => { setEditing(false); onClosed(); }} />}
       {poster && <PosterSheet c={c} members={members} images={images} onClose={() => setPoster(false)} />}
+      {exporting && <PackExportSheet c={c} members={members} usage={usage} onClose={() => setExporting(false)} />}
       {picking && <FurniturePicker exclude={new Set(catalog.seriesItems(seriesId, true).map((d) => d.id))} onClose={() => setPicking(false)}
         onPick={async (ids) => { await catalog.addToSeries(seriesId, ids); setPicking(false); toast(`已加入 ${ids.length} 件`); }} />}
     </div>

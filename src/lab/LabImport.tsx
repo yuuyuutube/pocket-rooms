@@ -121,6 +121,12 @@ function ImportDialog({ studio, report, onClose }: { studio: Studio; report: Imp
           }} />
         </div>
         <div class="import-list">
+          {(report.manifest || report.rooms.length > 0) && (
+            <div class="import-row">
+              <Icon path={I.mdiPackageVariantClosed} size={20} />
+              <div class="import-main"><ul><li class="is-review">這是家具包：系列、示範房間與版本更新請從家具收藏圖鑑匯入；這裡只匯入家具與材質</li></ul></div>
+            </div>
+          )}
           {report.fileErrors.map((e) => (
             <div class="import-row is-error">
               <Icon path={I.mdiFileAlertOutline} size={20} />
