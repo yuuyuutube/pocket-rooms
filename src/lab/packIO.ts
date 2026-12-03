@@ -12,6 +12,7 @@ import { checkCustomMaterial, checkFurnitureDefinition, LIMITS, type Issue } fro
 import { imageHeader } from './imageOps';
 import { isZip, unzip } from './zip';
 import { PACK_FORMAT_VERSION, PACK_KIND } from './brief';
+import { ENGINE } from '../engine/config';
 import { referenceImage } from './reference';
 
 export interface PackFile {
@@ -304,9 +305,12 @@ function reviewFurniture(d: FurnitureDefinition, sizes: Map<string, { w: number;
       if (!s) continue;
       if (v.anchor.x < 0 || v.anchor.y < 0 || v.anchor.x > s.w || v.anchor.y > s.h) out.push(`${base}.${r}：錨點 (${v.anchor.x}, ${v.anchor.y}) 在圖片 ${s.w}×${s.h} 之外`);
       // drawn size vs. the reference template for this footprint and height
+      // too small: well under the projected footprint + height box (rotations keep w + d);
+      // too big: well over the brief's drawing template (which adds a grid ring / wall backdrop)
+      const h = s.h * v.scale;
+      const box = (d.footprint.w + d.footprint.d) * ENGINE.tileH / 2 + d.height * ENGINE.zPx;
       const t = referenceImage({ footprint: d.footprint, height: d.height, placementType: d.placementType, template: true, pxPerWorld: 1 / v.scale }, Number(r) as Rotation);
-      const ratio = (s.h * v.scale) / (t.height * t.scale);
-      if (ratio > 1.8 || ratio < 0.3) out.push(`${base}.${r}：圖片高度和占地 / 高度設定差很多，請在工坊確認比例`);
+      if (h < box * 0.4 || h > t.height * t.scale * 1.3) out.push(`${base}.${r}：圖片高度和占地 / 高度設定差很多，請在工坊確認比例`);
     }
   };
   if (d.art.kind === 'image') {

@@ -5,7 +5,7 @@
  */
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { ENGINE, HALF_H, HALF_W } from '../engine/config';
-import { depthSort, type SortItem } from '../engine/depthSort';
+import { depthSort, hiddenInside, type SortItem } from '../engine/depthSort';
 import type { AABB } from '../engine/geometry';
 import { isFlatWallItem } from '../engine/geometry';
 import { boxScreenRect, clamp, gridToScreen, type Vec2 } from '../engine/iso';
@@ -245,12 +245,19 @@ export class RoomScene {
       alive.add(r.inst.instanceId);
       if (r.def.placementType === 'rug' && !r.parentId) { rugs.push(r); continue; }
       const anc: string[] = [];
+      const behind: string[] = [];
+      let cur = r;
       let p = r.parentId;
       while (p && anc.length < 16) {
         anc.push(p);
-        p = resolved.get(p)?.parentId;
+        const parent = resolved.get(p);
+        if (!parent) break;
+        // something inside a shelf that faces away is hidden by it (and so is what it carries)
+        if (hiddenInside(parent.def, parent.absRot, cur.inst.surfaceId)) behind.push(p);
+        cur = parent;
+        p = parent.parentId;
       }
-      items.push({ id: r.inst.instanceId, box: this.sortBox(r), ancestors: anc });
+      items.push({ id: r.inst.instanceId, box: this.sortBox(r), ancestors: anc, ...(behind.length ? { behind } : {}) });
     }
     this.drawOrder = depthSort(items);
     rugs.sort((a, b) => a.box.x0 + a.box.y0 - (b.box.x0 + b.box.y0));

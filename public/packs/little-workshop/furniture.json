@@ -1,0 +1,1072 @@
+{
+  "kind": "pocket-rooms/furniture",
+  "formatVersion": 1,
+  "collections": [
+    {
+      "id": "little-workshop",
+      "name": "小小家具工房",
+      "color": "#f4a7b9"
+    }
+  ],
+  "furniture": [
+    {
+      "id": "little-workshop.strawberry-cake-bed",
+      "name": "草莓蛋糕床",
+      "category": "bed",
+      "tags": [
+        "床",
+        "甜點"
+      ],
+      "description": "一片草莓鮮奶油蛋糕造型的單人床。",
+      "footprint": {
+        "w": 1,
+        "d": 2
+      },
+      "height": 1.15,
+      "availableRotations": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [],
+      "surfaces": [
+        {
+          "id": "top",
+          "name": "床面",
+          "rect": {
+            "x0": 0.06,
+            "y0": 0.14,
+            "x1": 0.94,
+            "y1": 1.86
+          },
+          "z": 0.61,
+          "accepts": [
+            "soft"
+          ]
+        }
+      ],
+      "collisionVolumes": [
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 0,
+          "x1": 1,
+          "y1": 2,
+          "z1": 0.61
+        },
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 0.61,
+          "x1": 1,
+          "y1": 0.125,
+          "z1": 1.15
+        }
+      ],
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/strawberry-cake-bed-r0.png",
+            "anchor": {
+              "x": 140,
+              "y": 180
+            },
+            "scale": 0.5
+          },
+          "1": {
+            "file": "images/strawberry-cake-bed-r1.png",
+            "anchor": {
+              "x": 150,
+              "y": 180
+            },
+            "scale": 0.5
+          },
+          "2": {
+            "file": "images/strawberry-cake-bed-r2.png",
+            "anchor": {
+              "x": 150,
+              "y": 128
+            },
+            "scale": 0.5
+          },
+          "3": {
+            "file": "images/strawberry-cake-bed-r3.png",
+            "anchor": {
+              "x": 134,
+              "y": 128
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "strawberry",
+          "name": "草莓",
+          "swatch": "#f4a7b9",
+          "params": {}
+        },
+        {
+          "id": "chocolate",
+          "name": "巧克力",
+          "swatch": "#8a5a3c",
+          "params": {},
+          "views": {
+            "0": {
+              "file": "images/strawberry-cake-bed-chocolate-r0.png",
+              "anchor": {
+                "x": 140,
+                "y": 180
+              },
+              "scale": 0.5
+            },
+            "1": {
+              "file": "images/strawberry-cake-bed-chocolate-r1.png",
+              "anchor": {
+                "x": 150,
+                "y": 180
+              },
+              "scale": 0.5
+            },
+            "2": {
+              "file": "images/strawberry-cake-bed-chocolate-r2.png",
+              "anchor": {
+                "x": 150,
+                "y": 128
+              },
+              "scale": 0.5
+            },
+            "3": {
+              "file": "images/strawberry-cake-bed-chocolate-r3.png",
+              "anchor": {
+                "x": 134,
+                "y": 128
+              },
+              "scale": 0.5
+            }
+          }
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.cream-armchair",
+      "name": "復古奶油沙發",
+      "category": "sofa",
+      "tags": [
+        "沙發",
+        "椅子"
+      ],
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "height": 1,
+      "availableRotations": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [],
+      "surfaces": [
+        {
+          "id": "seat",
+          "name": "座墊",
+          "rect": {
+            "x0": 0.25,
+            "y0": 0.32,
+            "x1": 0.75,
+            "y1": 0.9
+          },
+          "z": 0.48,
+          "accepts": [
+            "soft"
+          ]
+        }
+      ],
+      "collisionVolumes": [
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 0,
+          "x1": 1,
+          "y1": 1,
+          "z1": 0.48
+        },
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 0.48,
+          "x1": 1,
+          "y1": 0.3,
+          "z1": 1
+        },
+        {
+          "x0": 0,
+          "y0": 0.3,
+          "z0": 0.48,
+          "x1": 0.25,
+          "y1": 1,
+          "z1": 0.66
+        },
+        {
+          "x0": 0.75,
+          "y0": 0.3,
+          "z0": 0.48,
+          "x1": 1,
+          "y1": 1,
+          "z1": 0.66
+        }
+      ],
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/cream-armchair-r0.png",
+            "anchor": {
+              "x": 86,
+              "y": 128
+            },
+            "scale": 0.5
+          },
+          "1": {
+            "file": "images/cream-armchair-r1.png",
+            "anchor": {
+              "x": 90,
+              "y": 128
+            },
+            "scale": 0.5
+          },
+          "2": {
+            "file": "images/cream-armchair-r2.png",
+            "anchor": {
+              "x": 90,
+              "y": 110
+            },
+            "scale": 0.5
+          },
+          "3": {
+            "file": "images/cream-armchair-r3.png",
+            "anchor": {
+              "x": 86,
+              "y": 110
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "cream",
+          "name": "奶油",
+          "swatch": "#f3dfb8",
+          "params": {}
+        },
+        {
+          "id": "mint",
+          "name": "薄荷",
+          "swatch": "#8fd4b5",
+          "params": {},
+          "views": {
+            "0": {
+              "file": "images/cream-armchair-mint-r0.png",
+              "anchor": {
+                "x": 86,
+                "y": 128
+              },
+              "scale": 0.5
+            },
+            "1": {
+              "file": "images/cream-armchair-mint-r1.png",
+              "anchor": {
+                "x": 90,
+                "y": 128
+              },
+              "scale": 0.5
+            },
+            "2": {
+              "file": "images/cream-armchair-mint-r2.png",
+              "anchor": {
+                "x": 90,
+                "y": 110
+              },
+              "scale": 0.5
+            },
+            "3": {
+              "file": "images/cream-armchair-mint-r3.png",
+              "anchor": {
+                "x": 86,
+                "y": 110
+              },
+              "scale": 0.5
+            }
+          }
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.display-shelf",
+      "name": "雙層展示架",
+      "category": "storage",
+      "tags": [
+        "收納",
+        "層架",
+        "木製"
+      ],
+      "footprint": {
+        "w": 1,
+        "d": 0.5
+      },
+      "height": 1.2,
+      "availableRotations": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [],
+      "surfaces": [
+        {
+          "id": "middle",
+          "name": "下層",
+          "rect": {
+            "x0": 0.125,
+            "y0": 0.125,
+            "x1": 0.875,
+            "y1": 0.5
+          },
+          "z": 0.56,
+          "accepts": [
+            "small",
+            "appliance",
+            "soft"
+          ]
+        },
+        {
+          "id": "top",
+          "name": "頂層",
+          "rect": {
+            "x0": 0.125,
+            "y0": 0.125,
+            "x1": 0.875,
+            "y1": 0.5
+          },
+          "z": 1.2,
+          "accepts": [
+            "small",
+            "appliance",
+            "soft"
+          ]
+        }
+      ],
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/display-shelf-r0.png",
+            "anchor": {
+              "x": 82,
+              "y": 158
+            },
+            "scale": 0.5
+          },
+          "1": {
+            "file": "images/display-shelf-r1.png",
+            "anchor": {
+              "x": 80,
+              "y": 158
+            },
+            "scale": 0.5
+          },
+          "2": {
+            "file": "images/display-shelf-r2.png",
+            "anchor": {
+              "x": 80,
+              "y": 160
+            },
+            "scale": 0.5
+          },
+          "3": {
+            "file": "images/display-shelf-r3.png",
+            "anchor": {
+              "x": 82,
+              "y": 160
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "oak",
+          "name": "原木",
+          "swatch": "#dba75c",
+          "params": {}
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000,
+      "collisionVolumes": [
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 0.435,
+          "x1": 1,
+          "y1": 0.5,
+          "z1": 0.56
+        },
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 1.075,
+          "x1": 1,
+          "y1": 0.5,
+          "z1": 1.2
+        },
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 0,
+          "x1": 1,
+          "y1": 0.125,
+          "z1": 1.2
+        },
+        {
+          "x0": 0,
+          "y0": 0,
+          "z0": 0,
+          "x1": 0.125,
+          "y1": 0.5,
+          "z1": 1.2
+        },
+        {
+          "x0": 0.875,
+          "y0": 0,
+          "z0": 0,
+          "x1": 1,
+          "y1": 0.5,
+          "z1": 1.2
+        }
+      ]
+    },
+    {
+      "id": "little-workshop.scallop-table",
+      "name": "花邊小圓桌",
+      "category": "table",
+      "tags": [
+        "桌子"
+      ],
+      "footprint": {
+        "w": 0.75,
+        "d": 0.75
+      },
+      "height": 0.55,
+      "availableRotations": [
+        0,
+        1
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [],
+      "surfaces": [
+        {
+          "id": "top",
+          "name": "桌面",
+          "rect": {
+            "x0": 0.125,
+            "y0": 0.125,
+            "x1": 0.625,
+            "y1": 0.625
+          },
+          "z": 0.55,
+          "accepts": [
+            "small",
+            "appliance",
+            "soft"
+          ]
+        }
+      ],
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/scallop-table-r0.png",
+            "anchor": {
+              "x": 56,
+              "y": 84
+            },
+            "scale": 0.5
+          },
+          "1": {
+            "mirrorOf": 0,
+            "anchor": {
+              "x": 56,
+              "y": 84
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "cream",
+          "name": "奶油",
+          "swatch": "#fff4de",
+          "params": {}
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.cream-soda",
+      "name": "奶油蘇打",
+      "category": "food",
+      "tags": [
+        "飲料",
+        "甜點"
+      ],
+      "footprint": {
+        "w": 0.25,
+        "d": 0.25
+      },
+      "height": 0.59,
+      "availableRotations": [
+        0
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [
+        "small"
+      ],
+      "surfaces": [],
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/cream-soda-r0.png",
+            "anchor": {
+              "x": 28,
+              "y": 66
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "melon",
+          "name": "哈密瓜",
+          "swatch": "#7fd08f",
+          "params": {}
+        },
+        {
+          "id": "blue",
+          "name": "藍色夏威夷",
+          "swatch": "#7cc4f0",
+          "params": {},
+          "views": {
+            "0": {
+              "file": "images/cream-soda-blue-r0.png",
+              "anchor": {
+                "x": 28,
+                "y": 66
+              },
+              "scale": 0.5
+            }
+          }
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.strawberry-pudding",
+      "name": "草莓布丁",
+      "category": "food",
+      "tags": [
+        "甜點"
+      ],
+      "footprint": {
+        "w": 0.375,
+        "d": 0.375
+      },
+      "height": 0.41,
+      "availableRotations": [
+        0
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [
+        "small"
+      ],
+      "surfaces": [],
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/strawberry-pudding-r0.png",
+            "anchor": {
+              "x": 38,
+              "y": 44
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "strawberry",
+          "name": "草莓",
+          "swatch": "#f4a7b9",
+          "params": {}
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.small-window",
+      "name": "拱形小窗",
+      "category": "wall",
+      "tags": [
+        "壁掛",
+        "窗"
+      ],
+      "footprint": {
+        "w": 0.75,
+        "d": 0.125
+      },
+      "height": 0.875,
+      "availableRotations": [
+        0,
+        1
+      ],
+      "placementType": "wall",
+      "collisionType": "solid",
+      "stackTags": [],
+      "surfaces": [],
+      "wallElevation": 1,
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/small-window-r0.png",
+            "anchor": {
+              "x": 48,
+              "y": 96
+            },
+            "scale": 0.5
+          },
+          "1": {
+            "file": "images/small-window-r1.png",
+            "anchor": {
+              "x": 46,
+              "y": 96
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "white",
+          "name": "白框",
+          "swatch": "#fbf8f2",
+          "params": {}
+        },
+        {
+          "id": "wood",
+          "name": "木框",
+          "swatch": "#dba75c",
+          "params": {},
+          "views": {
+            "0": {
+              "file": "images/small-window-wood-r0.png",
+              "anchor": {
+                "x": 48,
+                "y": 96
+              },
+              "scale": 0.5
+            },
+            "1": {
+              "file": "images/small-window-wood-r1.png",
+              "anchor": {
+                "x": 46,
+                "y": 96
+              },
+              "scale": 0.5
+            }
+          }
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.glass-plate",
+      "name": "透明玻璃薄板",
+      "category": "block",
+      "tags": [
+        "積木",
+        "薄板",
+        "玻璃"
+      ],
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "height": 0.125,
+      "availableRotations": [
+        0
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [],
+      "surfaces": [
+        {
+          "id": "top",
+          "kind": "ground",
+          "rect": {
+            "x0": 0,
+            "y0": 0,
+            "x1": 1,
+            "y1": 1
+          },
+          "z": 0.125,
+          "accepts": []
+        }
+      ],
+      "placementModes": [
+        "spatial"
+      ],
+      "collisionVolumes": [
+        {
+          "x0": 0,
+          "y0": 0,
+          "x1": 1,
+          "y1": 1,
+          "z0": 0,
+          "z1": 0.125
+        }
+      ],
+      "walkableSurfaces": [
+        {
+          "id": "top",
+          "rect": {
+            "x0": 0,
+            "y0": 0,
+            "x1": 1,
+            "y1": 1
+          },
+          "z": 0.125
+        }
+      ],
+      "standable": true,
+      "jumpable": true,
+      "shadow": false,
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/glass-plate-r0.png",
+            "anchor": {
+              "x": 102,
+              "y": 66
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "clear",
+          "name": "透明",
+          "swatch": "#cfeaf5",
+          "params": {}
+        },
+        {
+          "id": "rose",
+          "name": "粉紅",
+          "swatch": "#f6c4d2",
+          "params": {},
+          "views": {
+            "0": {
+              "file": "images/glass-plate-rose-r0.png",
+              "anchor": {
+                "x": 102,
+                "y": 66
+              },
+              "scale": 0.5
+            }
+          }
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.floating-star",
+      "name": "懸空星星",
+      "category": "small",
+      "tags": [
+        "裝飾",
+        "星星"
+      ],
+      "footprint": {
+        "w": 0.5,
+        "d": 0.25
+      },
+      "height": 0.5,
+      "availableRotations": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "placementType": "floor",
+      "collisionType": "solid",
+      "stackTags": [],
+      "surfaces": [],
+      "placementModes": [
+        "spatial"
+      ],
+      "shadow": false,
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/floating-star-r0.png",
+            "anchor": {
+              "x": 32,
+              "y": 56
+            },
+            "scale": 0.5
+          },
+          "1": {
+            "file": "images/floating-star-r1.png",
+            "anchor": {
+              "x": 32,
+              "y": 56
+            },
+            "scale": 0.5
+          },
+          "2": {
+            "mirrorOf": 0,
+            "anchor": {
+              "x": 32,
+              "y": 56
+            },
+            "scale": 0.5
+          },
+          "3": {
+            "mirrorOf": 1,
+            "anchor": {
+              "x": 32,
+              "y": 56
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "butter",
+          "name": "奶油黃",
+          "swatch": "#f5cc55",
+          "params": {}
+        },
+        {
+          "id": "lilac",
+          "name": "紫丁香",
+          "swatch": "#c9b5e6",
+          "params": {},
+          "views": {
+            "0": {
+              "file": "images/floating-star-lilac-r0.png",
+              "anchor": {
+                "x": 32,
+                "y": 56
+              },
+              "scale": 0.5
+            },
+            "1": {
+              "file": "images/floating-star-lilac-r1.png",
+              "anchor": {
+                "x": 32,
+                "y": 56
+              },
+              "scale": 0.5
+            },
+            "2": {
+              "mirrorOf": 0,
+              "anchor": {
+                "x": 32,
+                "y": 56
+              },
+              "scale": 0.5
+            },
+            "3": {
+              "mirrorOf": 1,
+              "anchor": {
+                "x": 32,
+                "y": 56
+              },
+              "scale": 0.5
+            }
+          }
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.flower-rug",
+      "name": "花朵圓地毯",
+      "category": "rug",
+      "tags": [
+        "地毯"
+      ],
+      "footprint": {
+        "w": 2,
+        "d": 2
+      },
+      "height": 0.03,
+      "availableRotations": [
+        0
+      ],
+      "placementType": "rug",
+      "collisionType": "rug",
+      "stackTags": [],
+      "surfaces": [],
+      "schemaVersion": 2,
+      "collectionId": "little-workshop",
+      "art": {
+        "kind": "image",
+        "views": {
+          "0": {
+            "file": "images/flower-rug-r0.png",
+            "anchor": {
+              "x": 136,
+              "y": 74
+            },
+            "scale": 0.5
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "pink",
+          "name": "粉紅",
+          "swatch": "#f4a7b9",
+          "params": {}
+        },
+        {
+          "id": "mint",
+          "name": "薄荷",
+          "swatch": "#8fd4b5",
+          "params": {},
+          "views": {
+            "0": {
+              "file": "images/flower-rug-mint-r0.png",
+              "anchor": {
+                "x": 136,
+                "y": 74
+              },
+              "scale": 0.5
+            }
+          }
+        }
+      ],
+      "creator": "POCKET ROOMS",
+      "source": "LITTLE WORKSHOP 驗收系列（原創，scripts/little-workshop.ts）",
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    }
+  ],
+  "materials": [
+    {
+      "id": "little-workshop.tile-floor",
+      "kind": "floor",
+      "name": "草莓磁磚地板",
+      "swatch": "#fbe4e4",
+      "custom": true,
+      "schemaVersion": 2,
+      "file": "images/tile-floor.png",
+      "repeat": 1,
+      "mode": "flat",
+      "collectionId": "little-workshop",
+      "tags": [
+        "磁磚"
+      ],
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    },
+    {
+      "id": "little-workshop.stripe-wallpaper",
+      "kind": "wallpaper",
+      "name": "糖果條紋壁紙",
+      "swatch": "#fbd9df",
+      "custom": true,
+      "schemaVersion": 2,
+      "file": "images/stripe-wallpaper.png",
+      "repeat": 1,
+      "mode": "flat",
+      "fit": "repeat",
+      "collectionId": "little-workshop",
+      "tags": [
+        "條紋"
+      ],
+      "createdAt": 1796270400000,
+      "updatedAt": 1796270400000
+    }
+  ]
+}

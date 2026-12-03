@@ -5,7 +5,7 @@ import {
   applyDrop, computeDrop, floorTarget, resolveCandidate, roomShape, surfaceTarget, validatePlacement, wallTarget,
 } from '../src/engine/placement';
 import { resolveRoom, resolvedSurfaces, subtreeIds } from '../src/engine/resolve';
-import { depthSort, type SortItem } from '../src/engine/depthSort';
+import { depthSort, hiddenInside, type SortItem } from '../src/engine/depthSort';
 import { History, addInstances, cloneSubtree, createRoom, removeInstances, replaceInstance } from '../src/model/room';
 import type { FurnitureInstance, RoomData, Rotation } from '../src/model/types';
 import { MY_FIRST_ROOM } from '../src/content/furniture/my-first-room';
@@ -230,6 +230,31 @@ describe('depth sorting (4)', () => {
       box('cup', 0.5, 1.5, 0.9, 1.9, 0.95, 0.74, ['table']),
     ]);
     expect(order).toEqual(['table', 'cup', 'chair']);
+  });
+
+  it('items inside a shelf that faces away draw before it (its back hides them)', () => {
+    const shelf = {
+      surfaces: [
+        { id: 'middle', rect: { x0: 0.125, y0: 0.125, x1: 0.875, y1: 0.5 }, z: 0.56, accepts: [] },
+        { id: 'top', rect: { x0: 0.125, y0: 0.125, x1: 0.875, y1: 0.5 }, z: 1.2, accepts: [] },
+      ],
+      collisionVolumes: [{ x0: 0, y0: 0, z0: 1.075, x1: 1, y1: 0.5, z1: 1.2 }],
+    } as unknown as Parameters<typeof hiddenInside>[0];
+    expect(hiddenInside(shelf, 0, 'middle')).toBe(false);
+    expect(hiddenInside(shelf, 1, 'middle')).toBe(false);
+    expect(hiddenInside(shelf, 2, 'middle')).toBe(true);
+    expect(hiddenInside(shelf, 3, 'middle')).toBe(true);
+    expect(hiddenInside(shelf, 3, 'top')).toBe(false);
+    const order = depthSort([
+      box('shelf', 0, 0, 0.5, 1, 1.2),
+      { ...box('pudding', 0.1, 0.2, 0.4, 0.5, 0.95, 0.56, ['shelf']), behind: ['shelf'] },
+      { ...box('berry', 0.2, 0.3, 0.3, 0.4, 1.0, 0.95, ['pudding', 'shelf']), behind: ['shelf'] },
+      box('soda', 0.1, 0.6, 0.35, 0.85, 1.8, 1.2, ['shelf']),
+    ]);
+    expect(order.indexOf('pudding')).toBeLessThan(order.indexOf('shelf'));
+    expect(order.indexOf('pudding')).toBeLessThan(order.indexOf('berry'));
+    expect(order.indexOf('berry')).toBeLessThan(order.indexOf('shelf'));
+    expect(order.indexOf('shelf')).toBeLessThan(order.indexOf('soda'));
   });
 
   it('is stable and handles hundreds of items', () => {

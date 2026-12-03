@@ -1,13 +1,31 @@
 import { EPS } from './config';
 import type { AABB } from './geometry';
 import { boxScreenRect } from './iso';
+import type { FurnitureDefinition } from '../model/types';
 
 export interface SortItem {
   id: string;
   /** Box used for ordering (flat wall items collapse onto their wall plane). */
   box: AABB;
-  /** Ancestor chain, nearest first. Descendants always draw after ancestors. */
+  /** Ancestor chain, nearest first. Descendants draw after ancestors unless listed in `behind`. */
   ancestors: string[];
+  /** Ancestors whose art hides this item (it sits inside them): drawn before those instead. */
+  behind?: string[];
+}
+
+/**
+ * True when a surface is covered by the item's own geometry (a lower shelf with a plank or
+ * another surface above it) and the item's open front faces away from the viewer. Rotation 0
+ * faces +y (lower-left) by convention, 1 faces +x; at 2 and 3 the viewer sees the back and
+ * sides, so whatever sits inside is hidden behind them rather than drawn on top.
+ */
+export function hiddenInside(def: FurnitureDefinition, absRot: number, surfaceId: string | undefined): boolean {
+  if (absRot % 4 < 2 || !surfaceId) return false;
+  const s = def.surfaces.find((x) => x.id === surfaceId);
+  if (!s || s.kind === 'ground') return false;
+  const over = (r: { x0: number; y0: number; x1: number; y1: number }) => r.x0 < s.rect.x1 && r.x1 > s.rect.x0 && r.y0 < s.rect.y1 && r.y1 > s.rect.y0;
+  return def.surfaces.some((o) => o !== s && o.z > s.z + EPS && over(o.rect))
+    || (def.collisionVolumes ?? []).some((b) => b.z0 > s.z - EPS && over(b));
 }
 
 /**
@@ -49,8 +67,8 @@ export function depthSort(items: SortItem[]): string[] {
     for (let j = i + 1; j < n; j++) {
       const a = items[i];
       const b = items[j];
-      if (b.ancestors.includes(a.id)) { addEdge(i, j); continue; }
-      if (a.ancestors.includes(b.id)) { addEdge(j, i); continue; }
+      if (b.ancestors.includes(a.id)) { if (b.behind?.includes(a.id)) addEdge(j, i); else addEdge(i, j); continue; }
+      if (a.ancestors.includes(b.id)) { if (a.behind?.includes(b.id)) addEdge(i, j); else addEdge(j, i); continue; }
       const ra = rects[i];
       const rb = rects[j];
       if (ra.right <= rb.left + EPS || rb.right <= ra.left + EPS || ra.bottom <= rb.top + EPS || rb.bottom <= ra.top + EPS) continue;

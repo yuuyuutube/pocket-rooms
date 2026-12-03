@@ -15,7 +15,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "reference": "vite-node scripts/reference-assets.ts",
-    "furniture:validate": "vite-node scripts/furniture-validate.ts --"
+    "furniture:validate": "vite-node scripts/furniture-validate.ts --",
+    "pack:little-workshop": "vite-node scripts/little-workshop.ts"
   },
   "dependencies": {
     "@mdi/js": "^7.4.47",
