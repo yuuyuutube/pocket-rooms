@@ -310,6 +310,37 @@ export interface CollectionDef {
   /** Swatch colour used as the series badge. */
   color: string;
   builtIn: boolean;
+
+  // ---- series catalog (STAGE 4.2); all optional
+  subtitle?: string;
+  description?: string;
+  /** Cover image (asset id). Absent: the demo room's cover, then a furniture mosaic. */
+  cover?: string;
+  releasedAt?: number;
+  version?: string;
+  creator?: string;
+  /** Room shown as the series' demo room (absent: the room using most of the series). */
+  demoRoom?: string;
+  /**
+   * Display order and extra members. Members = furniture whose `collectionId` is this series
+   * plus these ids; ids listed here come first, in this order. Removing an id from here never
+   * deletes or changes the furniture itself.
+   */
+  items?: string[];
+  /** Hidden from the inventory and the catalog list (furniture keeps working). */
+  archived?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+/**
+ * The player's own notes on a furniture definition (built-in or custom). Kept outside the
+ * definition so built-in furniture is never rewritten. Stored in kv `furnitureMeta`.
+ */
+export interface FurnitureUserMeta {
+  tags?: string[];
+  /** Built-in furniture hidden from the inventory (custom furniture uses `archived` on the definition). */
+  archived?: boolean;
 }
 
 /** Floor / wallpaper materials are flat square patterns projected by the renderer. */

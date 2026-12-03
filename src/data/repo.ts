@@ -89,6 +89,9 @@ export const collectionsRepo = {
   async put(c: CollectionDef) {
     await (await db()).put('collections', c);
   },
+  async delete(id: string) {
+    await (await db()).delete('collections', id);
+  },
 };
 
 export const materialsRepo = {

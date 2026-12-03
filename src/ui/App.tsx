@@ -7,6 +7,7 @@ import { Inventory } from './Inventory';
 import { SelectionBar } from './SelectionBar';
 import { ToolBar } from './ToolBar';
 import { HeightPanel } from './HeightPanel';
+import { CollectionPanel } from './collection/CollectionPanel';
 import { WorldPanel } from './WorldPanel';
 import { PhotoMode } from './PhotoMode';
 import { IconButton } from './components/controls';
@@ -36,8 +37,14 @@ function Shell() {
   const [world, setWorld] = useState(false);
   const [coverTick, setCoverTick] = useState(0);
   const [lab, setLab] = useState<ComponentType<{ studio: Studio; onClose: () => void }> | null>(null);
-  const openLab = async () => {
+  const [collection, setCollection] = useState(false);
+  /** Opens the lab, optionally on one published furniture (from the collection). */
+  const openLab = async (publishedId?: string) => {
     studio.cancel();
+    if (publishedId) {
+      const h = await import('../lab/hooks');
+      h.LabHooks.resume = { draftId: '', publishedId };
+    }
     const m = await import('../lab/LabApp');
     setLab(() => m.LabApp);
   };
@@ -52,6 +59,7 @@ function Shell() {
     if (studio.state.photo) studio.setPhoto(false);
     if (studio.state.mode !== 'edit') studio.setMode('edit');
     setWorld(false);
+    setCollection(false);
     setInvOpen(true);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     setTour(TOUR_STEPS.filter((st) => !st.target || st.target.some((sel) => document.querySelector(sel))));
@@ -64,7 +72,7 @@ function Shell() {
   useEffect(() => {
     let t = 0;
     void prefs.tourSeen().then((seen) => {
-      if (!seen) t = window.setTimeout(() => { if (!document.querySelector('.world, .lab')) void startTour(); }, 700);
+      if (!seen) t = window.setTimeout(() => { if (!document.querySelector('.world, .lab, .collection')) void startTour(); }, 700);
     });
     return () => clearTimeout(t);
   }, []);
@@ -98,9 +106,10 @@ function Shell() {
         <IconButton icon={I.mdiFitToScreenOutline} label="置中顯示整個房間" size="sm" onClick={fit} />
         {!s.sandbox && <IconButton icon={I.mdiHelpCircleOutline} label="說明" size="sm" onClick={() => void startTour()} />}
       </div>
-      {editing && <Inventory open={invOpen} onToggle={setInvOpen} />}
+      {editing && <Inventory open={invOpen} onToggle={setInvOpen} onCollection={s.sandbox ? undefined : () => { studio.cancel(); setCollection(true); }} />}
       {s.photo && <PhotoMode onCoverChanged={() => setCoverTick((n) => n + 1)} />}
       {world && <WorldPanel coverTick={coverTick} onClose={() => setWorld(false)} />}
+      {collection && <CollectionPanel onClose={() => setCollection(false)} onOpenLab={(id) => { setCollection(false); void openLab(id); }} />}
       {Lab && <Lab studio={studio} onClose={() => { setLab(null); studio.refresh(); }} />}
       {tour && <Tour steps={tour} onClose={endTour} />}
     </div>

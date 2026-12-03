@@ -23,6 +23,7 @@ src/
     types.ts       所有持久化型別 + SCHEMA_VERSION
     room.ts        createRoom、增刪家具、子樹複製、resize、History(undo/redo)
     validate.ts    匯入 / 讀取時的驗證、修復、遷移
+    collection.ts  系列紀錄驗證、系列成員與順序、玩家筆記驗證
   art/         程序化美術工具（產生 SVG）
     iso3d.ts       3D 基本形 -> 等角 SVG（四個方向自動正確）
     color.ts       上色、固定明暗色塊
@@ -33,7 +34,7 @@ src/
     models.ts      model id -> 產生函式的註冊表
   content/     內容（可擴充）
     define.ts      builtIn() 小幫手：把家具規格轉成 FurnitureDefinition 並註冊 model
-    collections.ts 系列清單
+    collections.ts 系列清單（含副標、簡介、發行日期）與「我的家具」預設系列
     releases.ts    NEW 專區的指定上架批次（不以 updatedAt 判斷新品）
     exteriors.ts   三款外景定義
     furniture/my-first-room/  初始系列 36 件
@@ -45,13 +46,16 @@ src/
     textures.ts    家具貼圖快取（每種 定義×顏色×方向×解析度 一張）+ 點選用 alpha mask
     scene.ts       RoomScene：圖層、排序、陰影、高亮、點選、相機
     photo.ts       拍照：高解析度重畫、隱藏編輯輔助、輸出 PNG
+    poster.ts      系列型錄海報（純 canvas）
   data/        IndexedDB
     db.ts          schema（rooms / furniture / collections / materials / drafts / assets / kv）；`?world=` 測試資料庫
     repo.ts        roomsRepo、furnitureRepo、prefs
     roomCategories.ts  房間分類（kv，可自由編輯）
     backup.ts      WORLD BACKUP：讀取整個世界、打包 ZIP、驗證預覽、單一 transaction 取代還原（docs/WORLD_BACKUP.md）
     assets.ts      圖片 Blob 存取（封面、未來的自訂家具圖）
-    catalog.ts     FurnitureCatalog：內建 + 使用者家具
+    catalog.ts     FurnitureCatalog：內建 + 使用者家具、系列成員、玩家筆記（標籤 / 封存）、合併與複製
+    furnitureSearch.ts  收藏搜尋、進階篩選、最近新增
+    furnitureUsage.ts   家具 → 房間使用索引（掃描房間，不儲存）
   studio/      編輯控制器
     studio.ts      狀態機：模式、工具、拖曳、擺放、塗地板、建造高度、Undo、存檔
     input.ts       Pointer Events：滑鼠 + 觸控 + 雙指縮放 + 滾輪
@@ -62,6 +66,7 @@ src/
     HeightPanel.tsx  空間建造的高度面板（只在放置 / 選取空間物件時出現）
     WorldBackup.tsx  房間列表的「世界備份」：匯出、還原預覽與確認
     WorldPanel.tsx   MY WORLD 收藏冊（分頁、搜尋、排序、封面卡片）
+    collection/      家具收藏圖鑑：CollectionPanel、FurnitureSheet、SeriesViews、SeriesEditSheet、PosterSheet
     world/           RoomSheet（房間頁、快照）、NewRoomSheet（建立房間）、CategoryEditor、common
   lab/         FURNITURE LAB（延遲載入）
     LabApp.tsx     工坊版面：收藏庫、預覽、屬性面板、草稿 / 發布 / 封存

@@ -47,7 +47,7 @@ const CATEGORY_LABEL: Record<CategoryId, string> = {
 
 let lastBrush: FloorBrush = 'brush';
 
-export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boolean) => void }) {
+export function Inventory({ open, onToggle, onCollection }: { open: boolean; onToggle: (v: boolean) => void; onCollection?: () => void }) {
   const [s, studio] = useStudio();
   const [tab, setTab] = useState<TabId>('all');
   const [series, setSeries] = useState<string | null>(null);
@@ -85,8 +85,9 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
       case 'floor': return { furniture: defs.filter((d) => d.category === 'rug'), floors: floorList() };
       case 'wallpaper': return { furniture: [], walls: wallList() };
       case 'series': {
-        const id = series ?? studio.catalog.collections[0]?.id;
-        return { furniture: defs.filter((d) => d.collectionId === id), exteriors: EXTERIORS.filter((e) => e.collectionId === id) };
+        // same member list (order + extra members) as the series catalog
+        const id = (series && studio.catalog.liveCollections().some((c) => c.id === series) ? series : undefined) ?? studio.catalog.liveCollections()[0]?.id;
+        return { furniture: id ? studio.catalog.seriesItems(id) : [], exteriors: EXTERIORS.filter((e) => e.collectionId === id) };
       }
       default: return { furniture: defs.filter((d) => d.category === tab) };
     }
@@ -136,6 +137,7 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
             ))
           )}
         </div>
+        {onCollection && !searching && <IconButton class="inv-collection" icon={I.mdiBookshelf} label="家具收藏圖鑑" size="sm" tone="ghost" onClick={onCollection} />}
         <IconButton
           icon={searching ? I.mdiClose : I.mdiMagnify}
           label={searching ? '關閉搜尋' : '搜尋'}
@@ -149,8 +151,8 @@ export function Inventory({ open, onToggle }: { open: boolean; onToggle: (v: boo
         <div class="inv-body">
           {tab === 'series' && !searching && (
             <div class="series-row">
-              {studio.catalog.collections.map((c) => {
-                const on = (series ?? studio.catalog.collections[0]?.id) === c.id;
+              {studio.catalog.liveCollections().map((c, _i, list) => {
+                const on = (series && list.some((x) => x.id === series) ? series : list[0]?.id) === c.id;
                 return (
                   <button type="button" class={`chip ${on ? 'is-on' : ''}`} onClick={() => setSeries(c.id)} aria-pressed={on}>
                     <span class="chip-dot" style={{ background: c.color }} />

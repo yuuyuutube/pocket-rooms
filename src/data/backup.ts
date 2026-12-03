@@ -16,6 +16,7 @@ import { release } from './assets';
 import { zipStore, unzip, isZip, type ZipEntry } from '../lab/zip';
 import { imageHeader } from '../lab/imageOps';
 import { FURNITURE_SCHEMA_VERSION, SCHEMA_VERSION } from '../model/types';
+import { sanitizeCollection } from '../model/collection';
 import { sanitizeRoom } from '../model/validate';
 import { checkCustomMaterial, checkFurnitureDefinition, ID_PATTERN } from '../model/furnitureSchema';
 import { GAME_VERSION } from '../version';
@@ -318,8 +319,13 @@ export async function parseBackup(bytes: Uint8Array, known: KnownContent): Promi
     else problems.push({ level: 'error', where: `素材「${label(c)}」`, message: issues.find((i) => i.level === 'error')?.message ?? '無效' });
   }
   for (const c of raw.collections) {
-    if (isObj(c) && typeof c.id === 'string' && ID_PATTERN.test(c.id) && typeof c.name === 'string' && JSON.stringify(c).length < 64 * 1024) {
-      if (!seen('collections').has(c.id)) records.collections.push({ ...JSON.parse(JSON.stringify(c)), builtIn: false });
+    const value = JSON.stringify(c).length < 256 * 1024 ? sanitizeCollection(c) : undefined;
+    if (value) {
+      if (value.cover && !assetIds.has(value.cover)) {
+        delete value.cover;
+        problems.push({ level: 'warn', where: `系列「${value.name}」`, message: '封面圖片遺失，改用自動封面' });
+      }
+      if (!seen('collections').has(value.id)) records.collections.push(value as unknown as Rec);
     } else problems.push({ level: 'error', where: `系列「${label(c)}」`, message: '無效' });
   }
   for (const d of raw.drafts) {

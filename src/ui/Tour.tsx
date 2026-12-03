@@ -17,6 +17,7 @@ export const TOUR_STEPS: TourStep[] = [
   { text: '這是你的房間。拖曳空白處移動畫面，滾輪或雙指縮放。' },
   { target: ['.inventory'], text: '家具收藏欄。點一下家具再點房間就能擺放，也可以直接拖進房間。' },
   { target: ['.inv-tab-scroll'], text: '依分類、新品、最近使用、最愛和主題系列找家具；地板、壁紙和外景也在這裡。' },
+  { target: ['.inv-collection'], text: '家具收藏圖鑑：大圖瀏覽全部家具和系列型錄，查看每件家具用在哪些房間。' },
   { text: '點選房間裡的家具：拖曳移動，旁邊的工具列可以旋轉、複製、換顏色或刪除。' },
   { target: ['.topbar [aria-label^="復原"]', '.topbar [aria-label^="重做"]'], text: '復原與重做（Ctrl+Z / Ctrl+Shift+Z）。' },
   { target: ['.topbar [aria-label="模式"]'], text: '編輯與瀏覽。瀏覽模式會收起工具，只欣賞房間。' },

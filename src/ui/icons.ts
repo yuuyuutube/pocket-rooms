@@ -18,6 +18,9 @@ export {
   mdiStorefrontOutline, mdiSilverwareForkKnife, mdiTree, mdiPaletteOutline, mdiStarOutline, mdiSnowflake, mdiMusicNote, mdiFlaskOutline,
   mdiArchiveRemoveOutline, mdiSort, mdiTagOutline, mdiCameraRetakeOutline, mdiImageAutoAdjust, mdiPencilOutline, mdiChevronLeft, mdiChevronRight,
   mdiCalendarOutline, mdiClockOutline, mdiSourceBranch, mdiCameraPlusOutline, mdiBackupRestore, mdiShapePlusOutline, mdiHomeImportOutline,
+  mdiBookOpenPageVariantOutline, mdiFilterVariant, mdiImagePlusOutline, mdiSourceMerge, mdiPlusCircleOutline, mdiImageArea, mdiFormatText,
+  mdiDotsGrid, mdiAspectRatio, mdiCheckboxBlankOutline, mdiCheckboxMarked, mdiAccountOutline, mdiTagTextOutline, mdiAnimationPlayOutline,
+  mdiResize, mdiArrowExpandUp, mdiLayersTripleOutline, mdiPackageVariantClosed, mdiBookPlusOutline, mdiHeartMultipleOutline, mdiStarFourPointsOutline,
 } from '@mdi/js';
 
 /** Custom glyphs in a 24x24 box (drawn to match the isometric room). */

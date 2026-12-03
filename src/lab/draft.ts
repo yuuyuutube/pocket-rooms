@@ -11,7 +11,8 @@ import type { Rect } from './imageOps';
 
 export type PresetId = 'ground' | 'tabletop' | 'wall' | 'rug' | 'block' | 'plate' | 'deco' | 'floor' | 'wallpaper';
 
-export const USER_SERIES = { id: 'user', name: '我的家具', color: '#f2788f', builtIn: false };
+import { USER_SERIES } from '../content/collections';
+export { USER_SERIES };
 
 export const PRESETS: Array<{ id: PresetId; name: string }> = [
   { id: 'ground', name: '地面家具' },

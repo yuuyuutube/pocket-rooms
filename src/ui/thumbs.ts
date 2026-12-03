@@ -8,7 +8,7 @@ import type { FurnitureDefinition, Rotation } from '../model/types';
 const furn = new Map<string, string | undefined>();
 const mats = new Map<string, string>();
 
-const key = (def: FurnitureDefinition, variant: string | undefined, rot: Rotation) => `${def.id}@${def.updatedAt}|${variant ?? ''}|${rot}`;
+const key = (def: FurnitureDefinition, variant: string | undefined, rot: Rotation, size = THUMB) => `${def.id}@${def.updatedAt}|${variant ?? ''}|${rot}${size === THUMB ? '' : `|${size}`}`;
 
 /** Cached inventory thumbnails for procedural art (SVG data URLs, synchronous). */
 export function furnitureThumb(def: FurnitureDefinition, variant?: string, rot: Rotation = 0): string | undefined {
@@ -32,9 +32,9 @@ function loadImg(src: string) {
   });
 }
 
-export function imageThumb(def: FurnitureDefinition, variant?: string, rot?: Rotation): Promise<string | undefined> {
+export function imageThumb(def: FurnitureDefinition, variant?: string, rot?: Rotation, size = THUMB): Promise<string | undefined> {
   const r = rot ?? def.availableRotations[0] ?? 0;
-  const k = key(def, variant, r);
+  const k = key(def, variant, r, size);
   let p = imageThumbs.get(k);
   if (p) return p;
   p = (async () => {
@@ -43,7 +43,7 @@ export function imageThumb(def: FurnitureDefinition, variant?: string, rot?: Rot
     const src = await assetUrl(found.view.assetId!);
     if (!src) return undefined;
     const img = await loadImg(src);
-    const s = Math.min(1, THUMB / Math.max(img.naturalWidth, img.naturalHeight));
+    const s = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(img.naturalWidth * s));
     c.height = Math.max(1, Math.round(img.naturalHeight * s));
@@ -53,7 +53,7 @@ export function imageThumb(def: FurnitureDefinition, variant?: string, rot?: Rot
     const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
     if (!blob) return undefined;
     const url = URL.createObjectURL(blob);
-    if (!variant && rot === undefined) {
+    if (!variant && rot === undefined && size === THUMB) {
       const prev = latest.get(def.id);
       if (prev && prev.k !== k && prev.url) {
         URL.revokeObjectURL(prev.url);
@@ -70,15 +70,15 @@ export function imageThumb(def: FurnitureDefinition, variant?: string, rot?: Rot
 const nearest = (def: FurnitureDefinition, r: Rotation): Rotation => (def.availableRotations.includes(r) ? r : def.availableRotations[0] ?? 0);
 
 /** Thumbnail for any definition: synchronous for procedural art, loaded lazily for images. */
-export function useFurnitureThumb(def: FurnitureDefinition, variant?: string, rot?: Rotation): string | undefined {
+export function useFurnitureThumb(def: FurnitureDefinition, variant?: string, rot?: Rotation, size?: number): string | undefined {
   const sync = def.art.kind === 'image' ? undefined : furnitureThumb(def, variant, rot);
   const [url, setUrl] = useState<string | undefined>(sync);
   useEffect(() => {
     if (def.art.kind !== 'image') { setUrl(furnitureThumb(def, variant, rot)); return; }
     let live = true;
-    void imageThumb(def, variant, rot === undefined ? undefined : nearest(def, rot)).then((u) => live && setUrl(u));
+    void imageThumb(def, variant, rot === undefined ? undefined : nearest(def, rot), size).then((u) => live && setUrl(u));
     return () => { live = false; };
-  }, [def.id, def.updatedAt, variant, rot]);
+  }, [def.id, def.updatedAt, variant, rot, size]);
   return sync ?? url;
 }
 

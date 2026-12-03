@@ -39,6 +39,7 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 - 房間大小、背景色、格線開關。
 - 自由三維空間建造：積木（方塊、半方塊、1/8 薄板、長 / 大薄板、長方塊、柱；不透明 / 半透明 / 透明）可以懸空、疊高、貼著其他物件放；高度吸附 1、1/2、1/4、1/8；積木頂面可以擺一般家具；碰撞以真正的三維空間判斷，可做錯視作品。
 - Undo / Redo、自動儲存（另有手動儲存）、儲存狀態顯示。
+- 家具收藏圖鑑：大圖瀏覽、搜尋（名稱 / 系列 / 標籤 / 尺寸 / 顏色）與進階篩選、自訂標籤、封存、每件家具用在哪些房間；系列型錄頁、系列編輯與合併、型錄海報 PNG 匯出。
 - 我的房間們（MY WORLD 收藏冊）：分類（可自訂）、標籤、最愛、最近使用、封存、搜尋與排序；從空白（尺寸、地板、壁紙）、範例或檔案建立房間；完整複製；手動快照與還原；每間房間記住上次的鏡頭。
 - 世界備份：房間列表右上可把整個世界（房間、自製家具與素材、工坊草稿、圖片、偏好）匯出成一個 ZIP，或從備份還原（先驗證並預覽，確認後才取代）。網址加 `?world=名稱` 可開一個獨立的測試世界。
 - 拍照：隱藏所有 UI 與格線、背景色或透明、自動裁切或目前畫面、1x/2x/4x 高解析度 PNG、設為封面。
@@ -74,6 +75,7 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 | [docs/FURNITURE_CREATION_GUIDE.md](docs/FURNITURE_CREATION_GUIDE.md) | 新增家具的三種流程、AI Agent 交付規則、驗證與匯入 |
 | [docs/FURNITURE_PACK_FORMAT.md](docs/FURNITURE_PACK_FORMAT.md) | 結構化家具檔（STAGE 3）與素材包 / 備份格式（STAGE 4） |
 | [docs/MY_WORLD.md](docs/MY_WORLD.md) | 房間收藏冊：欄位、分類、複製、快照、封面 |
+| [docs/FURNITURE_COLLECTION.md](docs/FURNITURE_COLLECTION.md) | 家具收藏圖鑑、系列型錄、使用紀錄、型錄海報 |
 | [docs/DATA_MIGRATION.md](docs/DATA_MIGRATION.md) | 本機資料盤點、遷移規則、測試資料庫、協作邊界 |
 | [docs/WORLD_BACKUP.md](docs/WORLD_BACKUP.md) | 世界備份 ZIP 格式與還原檢查 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 長期開發計畫 |

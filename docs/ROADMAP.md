@@ -46,7 +46,7 @@ STAGE 4（MY WORLD，目標 v1.0，需求見 `docs/stage4.md`）分批進行：
 
 - [x] 4.0 資料盤點、舊版資料樣本、測試資料庫 `?world=`、基本完整備份 / 取代還原（DATA_MIGRATION.md、WORLD_BACKUP.md）
 - [x] 4.1 MY WORLD：房間分類、標籤、最愛、封存、快照、完整 ID 重新對應的複製、建立選項（MY_WORLD.md）
-- [ ] 4.2 家具收藏冊與系列圖鑑
+- [x] 4.2 家具收藏冊與系列圖鑑（FURNITURE_COLLECTION.md）
 - [ ] 4.3 FURNITURE PACK 匯入 / 匯出與更新
 - [ ] 4.4 多選、群組與 BLUEPRINT
 - [ ] 4.5 PHOTO STUDIO 比例、解析度、相簿
