@@ -12,7 +12,7 @@
 - 接續溫泉系列提交 `64b9e70`、`c96f9a7`。合併本分支時應同時保留這兩筆溫泉提交與後續新年提交。
 - Stage 3 若已改寫 `src/data/catalog.ts`，應保留其全部邏輯，只追加 `SHEEP_NEW_YEAR` 的 import 與內建陣列項目；同理保留先前的 `SNOWVIEW_INN`。不要整份覆蓋 catalog。
 - 其餘既有檔案接點為 `src/content/collections.ts`、`src/dev/gallery.ts`、`src/ui/WorldPanel.tsx`。都是系列註冊、畫廊與可選示範房入口。
-- `CURRENT_RELEASE` 仍保留聖誕新品；日式新年與溫泉系列目前都由「主題系列」瀏覽。正式換檔時再統一調整 NEW 清單。
+- `CURRENT_RELEASE` 的 NEW 區同時收錄新年、溫泉與聖誕家具，依新年、溫泉、聖誕排列；原有三款外景也保留。各系列仍可從「主題系列」瀏覽。
 - 未修改 favicon、OG 圖或部署設定；本次已合併回 master，尚未推送或部署正式站。
 
 ## 12 件家具與 24 種配色

@@ -16,7 +16,7 @@ Stage 3 相容調整：湯煙雙幅暖簾的占地深度由 .2 改為 .25，符�
 - 既有檔案只需整合 `src/data/catalog.ts` 的一次 import 與陣列追加、`src/content/collections.ts` 的系列項目、`src/dev/gallery.ts` 的 import／陣列／連結，以及 `src/ui/WorldPanel.tsx` 的示範房入口。
 - **若 Stage 3 已改寫 catalog 的 constructor，保留 Stage 3 的 `add()`、`builtInIds` 等邏輯，只將 `...SNOWVIEW_INN` 追加到內建陣列，不能整份覆蓋 catalog。**
 - 等 Stage 3 工作區完成並提交後，再將本分支提交 cherry-pick 進去。兩個工作區都在開發時，不在原目錄切換分支、reset、stash 或 merge。
-- 本系列先供預覽；`CURRENT_RELEASE` 仍維持聖誕新品，正式換檔時再由整合方調整，避免與 Stage 3 的新品 UI 同時修改。
+- `CURRENT_RELEASE` 的 NEW 區目前同時收錄新年、溫泉與聖誕系列；一般分類及「主題系列」仍可瀏覽各款家具。
 - 本分支未改網站 favicon、OG 圖或部署設定，未推送正式站。
 
 ## 檢視與使用

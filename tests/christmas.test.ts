@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FurnitureCatalog } from '../src/data/catalog';
 import { roomsRepo } from '../src/data/repo';
 import { CHRISTMAS } from '../src/content/furniture/christmas';
+import { SNOWVIEW_INN } from '../src/content/furniture/snowview-inn';
+import { SHEEP_NEW_YEAR } from '../src/content/furniture/sheep-new-year';
 import { CURRENT_RELEASE } from '../src/content/releases';
 import { EXTERIORS } from '../src/content/exteriors';
 import { christmasRoom } from '../src/content/rooms/seed';
@@ -17,10 +19,10 @@ import { Studio } from '../src/studio/studio';
 const catalog = new FurnitureCatalog();
 afterEach(() => vi.useRealTimers());
 
-describe('Christmas release and room template', () => {
+describe('Seasonal release and Christmas room template', () => {
   it('ships a curated release with available content and stable unique IDs', () => {
     expect(new Set(catalog.list().map((d) => d.id)).size).toBe(catalog.list().length);
-    expect(CURRENT_RELEASE.furniture.map((id) => catalog.get(id)?.id)).toEqual(CHRISTMAS.map((d) => d.id));
+    expect(CURRENT_RELEASE.furniture.map((id) => catalog.get(id)?.id)).toEqual([...SHEEP_NEW_YEAR, ...SNOWVIEW_INN, ...CHRISTMAS].map((d) => d.id));
     expect(CURRENT_RELEASE.exteriors).toEqual(EXTERIORS.map((e) => e.id));
     expect(catalog.collection('warm-christmas')?.name).toBe('暖木聖誕小屋');
     for (const id of ['xmas-tree', 'xmas-gift', 'xmas-long-gift']) expect(catalog.get(id)?.variants).toHaveLength(3);
