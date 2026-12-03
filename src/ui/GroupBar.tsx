@@ -64,7 +64,7 @@ export function GroupBar() {
   useDismiss(!!pop, popRef, () => setPop(null), ref);
   useEffect(() => { if (!s.group.length) setPop(null); }, [s.group.length]);
 
-  if (!s.group.length || s.mode !== 'edit' || s.photo || s.dragging) return null;
+  if (!s.group.length || s.mode !== 'edit' || s.photo || s.dragging || s.array) return null;
   const rect = unionRect(studio, s.group);
   if (!rect) return null;
   const { left, top } = barPosition(rect, size.w || 360, size.h || 52);
@@ -89,6 +89,7 @@ export function GroupBar() {
       <IconButton icon={I.mdiArrowUpBold} label="整組升高 (PageUp)" onClick={() => studio.nudgeHeight(1)} />
       <IconButton icon={I.mdiArrowDownBold} label="整組降低 (PageDown)" onClick={() => studio.nudgeHeight(-1)} />
       <IconButton icon={I.mdiContentCopy} label="整組複製 (Ctrl+D)" onClick={() => studio.duplicateSelected()} />
+      <IconButton icon={I.mdiViewGridPlusOutline} label="批次排列 / 階梯" onClick={() => studio.startArray('grid')} />
       {grouped || anyGroupId
         ? <IconButton icon={I.mdiUngroup} label="解除群組 (Ctrl+Shift+G)" onClick={() => studio.ungroup()} />
         : <IconButton icon={I.mdiGroup} label="建立群組 (Ctrl+G)" onClick={() => studio.makeGroup()} />}

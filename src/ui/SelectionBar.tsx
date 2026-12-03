@@ -31,7 +31,7 @@ export function SelectionBar() {
     if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
   });
 
-  const sel = s.selection && s.mode === 'edit' && !s.photo && !s.dragging ? studio.selected() : undefined;
+  const sel = s.selection && s.mode === 'edit' && !s.photo && !s.dragging && !s.array ? studio.selected() : undefined;
   if (!sel) return null;
   const rect = studio.scene.instanceClientRect(sel.inst.instanceId);
   if (!rect) return null;
@@ -79,6 +79,7 @@ export function SelectionBar() {
       {s.stack.length > 1 && s.stack.includes(sel.inst.instanceId) && (
         <IconButton icon={I.mdiLayersOutline} label="重疊在這裡的家具" active={pop === 'stack'} onClick={() => setPop(pop === 'stack' ? null : 'stack')} />
       )}
+      <IconButton icon={I.mdiViewGridPlusOutline} label="批次排列 / 階梯" onClick={() => studio.startArray(sel.spatial ? 'stairs' : 'grid')} />
       <IconButton icon={I.mdiPlusBoxMultipleOutline} label="選取更多" active={pop === 'more'} onClick={() => setPop(pop === 'more' ? null : 'more')} />
       {carries && <IconButton icon={I.mdiLayersPlus} label="連同上面的物品存成藍圖" onClick={() => void blueprintSave.start(studio)} />}
       <IconButton icon={fav ? I.mdiHeart : I.mdiHeartOutline} label={fav ? '取消最愛' : '加入最愛'} active={fav} onClick={() => studio.toggleFavorite(sel.def.id)} />

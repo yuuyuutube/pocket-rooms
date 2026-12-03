@@ -23,7 +23,8 @@ import type { Highlight, RoomScene } from '../render/scene';
 import { exteriorById } from '../content/exteriors';
 import { placeBlueprint, rotateBlueprint, rotationBlockers, captureBlueprint, type CaptureMeta, type CaptureResult, type PlaceResult } from '../engine/blueprint';
 import { blueprintStep, type Blueprint, type Vec3 } from '../model/blueprint';
-import { GROUP_REASON_TEXT, closureOf, duplicateGroup, rootsOf, transformGroup, type GroupProblem, type GroupResult } from '../engine/group';
+import { GROUP_REASON_TEXT, closureOf, duplicateGroup, rootsOf, transformGroup, type GroupProblem, type GroupReason, type GroupResult } from '../engine/group';
+import { arrayOffsets, buildArray, defaultStairs, selectionSize, type ArrayResult, type ArraySpec } from '../engine/array';
 
 export type Mode = 'edit' | 'view';
 export type FloorBrush = 'brush' | 'rect' | 'fill';
@@ -32,7 +33,27 @@ export type Tool =
   | { kind: 'place'; defId: string; variant?: string; rotation: Rotation }
   | { kind: 'floor'; material: string; brush: FloorBrush }
   | { kind: 'wallpaper'; material: string }
-  | { kind: 'blueprint'; id: string; turns: Rotation };
+  | { kind: 'blueprint'; id: string; turns: Rotation }
+  /** Eyedropper (STAGE 4.4c): tap an item to place more of the same. */
+  | { kind: 'pick' };
+
+/** Height filter (STAGE 4.4c): items are grouped by the base height of their root item. */
+export interface LayerFilter {
+  /** above: hide everything above `z`; only: edit only the layer at `z` (others dimmed and locked); hide: hide the layer at `z`. */
+  mode: 'above' | 'only' | 'hide';
+  z: number;
+}
+
+export interface ArrayState {
+  spec: ArraySpec;
+  good: number;
+  bad: number;
+  tooMany: boolean;
+  /** First reasons of the copies that cannot be placed (item name + reason). */
+  reasons: Array<{ name: string; reason: GroupReason }>;
+  /** Size of one copy (step defaults). */
+  size: { w: number; d: number; h: number };
+}
 
 export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
 
@@ -74,6 +95,10 @@ export interface StudioState {
   stack: string[];
   /** Blueprint placement preview: why it cannot be placed (per item) and what is worth knowing. */
   bpPreview: { ok: boolean; problems: GroupProblem[]; notes: PlaceResult['notes']; names: Record<string, string> } | null;
+  /** Batch building preview (repeat / stairs) for the current selection; null when off. */
+  array: ArrayState | null;
+  /** Height filter; null when off. View state only (never saved, never in undo). */
+  layer: LayerFilter | null;
 }
 
 export type Marquee = { x0: number; y0: number; x1: number; y1: number };
@@ -101,6 +126,8 @@ type Drag =
 
 const DRAG_START_PX = 6;
 const NO_IDS: Set<string> = new Set();
+type LayerSets = { hidden: Set<string>; dimmed: Set<string>; locked: Set<string> };
+const NO_LAYER: LayerSets = { hidden: NO_IDS, dimmed: NO_IDS, locked: NO_IDS };
 
 export class Studio {
   state: StudioState;
@@ -118,7 +145,7 @@ export class Studio {
       room, mode: 'edit', tool: { kind: 'select' }, selection: null, canUndo: false, canRedo: false,
       save: 'saved', rooms: [], favorites: [], recents: [], showGrid: true, photo: false, dragging: false, bump: 0, viewTick: 0,
       buildZ: 0, zSnap: ENGINE.zSnapDefault, heightAuto: true, ghostZ: null, sandbox: null,
-      group: [], boxSelect: false, marqueeMode: 'screen', stack: [], bpPreview: null,
+      group: [], boxSelect: false, marqueeMode: 'screen', stack: [], bpPreview: null, array: null, layer: null,
     };
   }
 
@@ -160,6 +187,8 @@ export class Studio {
       buildPlane: this.buildPlane(),
       group: editing ? new Set(d?.group ?? this.state.group) : undefined,
       marquee: d?.marquee,
+      hidden: editing ? this.layerSets().hidden : undefined,
+      dimmed: editing ? this.layerSets().dimmed : undefined,
     });
   }
 
@@ -207,6 +236,8 @@ export class Studio {
 
   /** Commit a new room version with undo. */
   private commit(next: RoomData, opts: { keepSelection?: boolean } = {}) {
+    // any other change ends an open batch preview (it was computed for the old room)
+    if (this.state.array) { this.arrayRun = undefined; this.state = { ...this.state, array: null }; }
     const prev = this.state.room;
     this.history.push(prev);
     next = { ...next, updatedAt: Date.now() };
@@ -331,11 +362,12 @@ export class Studio {
 
   /** Esc: cancel the current gesture, then the current tool, then the selection. */
   cancel() {
-    const had = !!this.drag || !!this.display;
+    const had = !!this.drag || !!this.display || !!this.state.array;
     this.drag = undefined;
     this.display = undefined;
+    this.arrayRun = undefined;
     if (had) {
-      this.set({ dragging: false, ghostZ: null, bpPreview: null });
+      this.set({ dragging: false, ghostZ: null, bpPreview: null, array: null });
       return true;
     }
     return false;
@@ -399,7 +431,15 @@ export class Studio {
   /** Returns 'pan' when the gesture should move the camera instead. */
   pointerDown(p: Vec2, info: { touch: boolean; shift?: boolean }): 'drag' | 'pan' {
     if (this.state.mode === 'view' || this.state.photo) return 'pan';
+    // the batch preview stays put while it is open: the room only pans
+    if (this.state.array) return 'pan';
     const tool = this.state.tool;
+    if (tool.kind === 'pick') {
+      const id = this.scene.pickAll(p).find((h) => !this.hiddenIds().has(h));
+      if (!id) return 'pan';
+      this.eyedrop(id);
+      return 'drag';
+    }
     if (tool.kind === 'place') {
       this.drag = { kind: 'place', pressed: true, valid: false, instId: newId('fi') };
       this.updatePlace(p);
@@ -572,7 +612,7 @@ export class Studio {
       if (this.state.bpPreview) this.state = { ...this.state, bpPreview: null };
       this.display = undefined;
       this.renderScene();
-    } else if (!this.drag && this.display) {
+    } else if (!this.drag && this.display && !this.state.array) {
       this.display = undefined;
       this.renderScene();
     }
@@ -946,7 +986,155 @@ export class Studio {
   // ------------------------------------------------------------------ multi-selection (STAGE 4.4)
   /** Items hidden by the height tools: not drawn, not pickable, not box-selected. */
   hiddenIds(): Set<string> {
-    return NO_IDS;
+    return this.layerSets().locked;
+  }
+
+  private layerCache?: { room: RoomData; layer: LayerFilter | null; zSnap: number; sets: LayerSets };
+  /** Height filter result: hidden (not drawn), dimmed (drawn faint), locked (hidden + dimmed: not pickable). */
+  layerSets(): LayerSets {
+    const layer = this.state.mode === 'edit' && !this.state.photo ? this.state.layer : null;
+    if (!layer) return NO_LAYER;
+    const room = this.state.room;
+    const c = this.layerCache;
+    if (c && c.room === room && c.layer === layer && c.zSnap === this.state.zSnap) return c.sets;
+    const hidden = new Set<string>(), dimmed = new Set<string>();
+    const resolved = this.resolved();
+    const band = this.state.zSnap;
+    for (const r of resolved.values()) {
+      const z = this.levelOf(r, resolved);
+      const inLayer = z >= layer.z - 1e-6 && z < layer.z + band - 1e-6;
+      const id = r.inst.instanceId;
+      if (layer.mode === 'above' && z > layer.z + 1e-6) hidden.add(id);
+      else if (layer.mode === 'hide' && inLayer) hidden.add(id);
+      else if (layer.mode === 'only' && !inLayer) dimmed.add(id);
+    }
+    const sets = { hidden, dimmed, locked: new Set([...hidden, ...dimmed]) };
+    this.layerCache = { room, layer, zSnap: this.state.zSnap, sets };
+    return sets;
+  }
+
+  /** Level of an item: the base height of its root (a cup belongs to the table's level). */
+  private levelOf(r: ResolvedInstance, resolved: ResolvedMap): number {
+    let cur = r;
+    for (let n = 0; cur.parentId && n < 64; n++) {
+      const p = resolved.get(cur.parentId);
+      if (!p) break;
+      cur = p;
+    }
+    return cur.box.z0;
+  }
+
+  /** Turns the height filter on / off or changes it; items it hides leave the selection. */
+  setLayer(layer: LayerFilter | null) {
+    if (layer) layer = { mode: layer.mode, z: Math.max(0, Math.min(ENGINE.maxBuildHeight, Math.round(layer.z * 1e6) / 1e6)) };
+    this.cancel();
+    this.state = { ...this.state, layer };
+    // single-layer editing builds on that layer
+    if (layer?.mode === 'only') this.state = { ...this.state, buildZ: layer.z, heightAuto: false };
+    const locked = this.layerSets().locked;
+    const keep = this.selectionIds().filter((id) => !locked.has(id));
+    this.state = { ...this.state, selection: null, group: [] };
+    this.setSelection(keep);
+  }
+
+  /** Where the height filter starts: the selected item's level, else the build height. */
+  layerStart(): number {
+    const r = this.selected();
+    return r ? this.levelOf(r, this.resolved()) : this.state.buildZ;
+  }
+
+  /** Moves the height filter one snap step up / down. */
+  stepLayer(dir: 1 | -1) {
+    const l = this.state.layer;
+    if (!l) return;
+    if (dir < 0 && l.z <= 1e-6) return this.bumpIt();
+    this.setLayer({ ...l, z: Math.max(0, this.stepZ(l.z, dir)) });
+  }
+
+  // ------------------------------------------------------------------ eyedropper (STAGE 4.4c)
+  /**
+   * Places more of an existing item: same definition, colour and facing. A floating spatial item
+   * also sets the fixed build height to its height, so a row of plates stays at one height.
+   */
+  eyedrop(id: string) {
+    const r = this.resolved().get(id);
+    if (!r || r.missing) return this.bumpIt();
+    const def = r.def;
+    const rotation = def.placementType === 'wall' ? 0 : nearestRotation(def, r.absRot);
+    if (isSpatial(def)) {
+      const floating = !r.parentId && r.box.z0 > 1e-6;
+      this.state = { ...this.state, heightAuto: !floating, buildZ: floating ? r.box.z0 : this.state.buildZ };
+    }
+    this.setTool({ kind: 'place', defId: def.id, variant: r.inst.variant ?? def.variants[0]?.id, rotation });
+  }
+
+  togglePick() {
+    this.setTool(this.state.tool.kind === 'pick' ? { kind: 'select' } : { kind: 'pick' });
+  }
+
+  // ------------------------------------------------------------------ batch building (STAGE 4.4c)
+  private arrayRun?: { ids: string[]; result?: ArrayResult };
+
+  /** Opens the batch preview for the current selection (repeat along directions, or stairs). */
+  startArray(kind: ArraySpec['kind']) {
+    const ids = this.selectionIds();
+    if (!ids.length) return;
+    const size = selectionSize(this.state.room, this.catalog, ids);
+    const spec: ArraySpec = kind === 'grid'
+      ? { kind: 'grid', nx: 4, ny: 1, nz: 1, dirX: 1, dirY: 1, gap: 0, gapZ: 0 }
+      : defaultStairs(size);
+    this.cancel();
+    this.arrayRun = { ids };
+    this.setArray(spec);
+  }
+
+  /** Recomputes the preview: accepted copies drawn as ghosts, rejected ones as red boxes. */
+  setArray(spec: ArraySpec) {
+    const run = this.arrayRun;
+    if (!run) return;
+    const room = this.state.room;
+    const size = selectionSize(room, this.catalog, run.ids);
+    const result = buildArray(room, this.catalog, run.ids, arrayOffsets(spec, size));
+    run.result = result;
+    const closure = closureOf(room, run.ids);
+    const src = room.furnitureInstances.filter((i) => closure.has(i.instanceId));
+    const highlights: Highlight[] = result.badBoxes.map((box) => ({ kind: 'box', box, valid: false, spatial: box.z0 > 0.01 }));
+    this.display = { room: result.room, resolved: resolveRoom(result.room, this.catalog), ghost: new Set(result.added), valid: true, highlights, group: [...closure] };
+    const reasons: ArrayState['reasons'] = [];
+    const seen = new Set<string>();
+    for (const c of result.copies) {
+      if (c.ok) continue;
+      for (const pr of c.problems) {
+        const n = c.ids.indexOf(pr.id);
+        const name = (n >= 0 && this.catalog.get(src[n].furnitureId)?.name) || '家具';
+        const k = `${name}|${pr.reason}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        reasons.push({ name, reason: pr.reason });
+      }
+      if (reasons.length >= 4) break;
+    }
+    this.set({ array: { spec, good: result.good, bad: result.bad, tooMany: result.tooMany, reasons, size: { w: size.w, d: size.d, h: size.h } } });
+  }
+
+  /**
+   * Places every copy that fits as one undo step and selects the result (original + copies).
+   * Copies that do not fit are never placed; when there are some, `skipBad` must be set (the UI
+   * shows how many and why first).
+   */
+  applyArray(skipBad = false) {
+    const run = this.arrayRun;
+    const r = run?.result;
+    if (!run || !r || !r.good || (r.bad && !skipBad)) return this.bumpIt();
+    const roots = rootsOf(this.state.room, closureOf(this.state.room, run.ids)).map((i) => i.instanceId);
+    const copies = r.copies.filter((c) => c.ok).flatMap((c) => c.ids);
+    this.arrayRun = undefined;
+    this.state = { ...this.state, array: null };
+    this.commit(r.room, { keepSelection: false });
+    const all = new Set([...roots, ...copies]);
+    const resolved = this.resolved();
+    // select the roots only (what they carry comes along with any group operation)
+    this.setSelection([...all].filter((id) => { const p = resolved.get(id)?.parentId; return !p || !all.has(p); }));
   }
 
   /** Everything selected right now (single or multi). */
@@ -1312,7 +1500,7 @@ export class Studio {
   // ------------------------------------------------------------------ spatial height
   /** What the height controls act on right now. */
   heightTarget(): 'place' | 'selection' | null {
-    if (this.state.mode !== 'edit' || this.state.photo) return null;
+    if (this.state.mode !== 'edit' || this.state.photo || this.state.array) return null;
     const t = this.state.tool;
     if (t.kind === 'place') {
       const def = this.catalog.get(t.defId);

@@ -19,6 +19,7 @@ import { prefs } from '../data/repo';
 import { BlueprintLibrary } from './blueprints/BlueprintLibrary';
 import { BlueprintSaveSheet, blueprintSave, type SaveOpts } from './blueprints/BlueprintSave';
 import { blueprintLibrary } from './blueprints/common';
+import { ArrayBar, LayerBar } from './BuildTools';
 import * as I from './icons';
 
 export const INV_OPEN_H = 206;
@@ -109,10 +110,14 @@ function Shell() {
       {editing && <GroupBar />}
       {editing && <ToolBar />}
       {editing && <HeightPanel />}
+      {editing && <ArrayBar />}
+      {editing && <LayerBar />}
       <div class="zoombar">
         <IconButton icon={I.mdiMagnifyPlusOutline} label="放大" size="sm" onClick={() => zoomBy(studio, 1.25)} />
         <IconButton icon={I.mdiMagnifyMinusOutline} label="縮小" size="sm" onClick={() => zoomBy(studio, 0.8)} />
         <IconButton icon={I.mdiFitToScreenOutline} label="置中顯示整個房間" size="sm" onClick={fit} />
+        {editing && <IconButton icon={I.mdiEyedropper} label="吸管：點房間裡的家具，擺放相同的家具 (I)" size="sm" active={s.tool.kind === 'pick'} onClick={() => studio.togglePick()} />}
+        {editing && <IconButton icon={I.mdiLayersOutline} label="高度篩選" size="sm" active={!!s.layer} onClick={() => studio.setLayer(s.layer ? null : { mode: 'above', z: studio.layerStart() })} />}
         {editing && <IconButton icon={I.mdiSelectionDrag} label="多選：點選加入、拖曳框選（桌機也可以按住 Shift）" size="sm" active={s.boxSelect} onClick={() => studio.setBoxSelect(!s.boxSelect)} />}
         {!s.sandbox && <IconButton icon={I.mdiHelpCircleOutline} label="說明" size="sm" onClick={() => void startTour()} />}
       </div>

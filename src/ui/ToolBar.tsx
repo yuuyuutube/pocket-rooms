@@ -1,7 +1,7 @@
 /** Contextual bar for the active tool (placing furniture, painting floor, wallpaper). */
 import { useEffect, useState } from 'preact/hooks';
 import { useStudio } from './hooks';
-import { IconButton, Segmented, swatchStyle } from './components/controls';
+import { Icon, IconButton, Segmented, swatchStyle } from './components/controls';
 import { materialThumb, useFurnitureThumb } from './thumbs';
 import type { FurnitureDefinition, Rotation } from '../model/types';
 import { floorMaterial, wallMaterial } from '../art/materials';
@@ -57,6 +57,15 @@ export function ToolBar() {
   }
 
   if (t.kind === 'blueprint') return <BlueprintToolBar shake={shake} />;
+
+  if (t.kind === 'pick') {
+    return (
+      <div class="toolbar">
+        <span class="tool-thumb tool-icon"><Icon path={I.mdiEyedropper} size={26} /></span>
+        {close}
+      </div>
+    );
+  }
 
   if (t.kind === 'floor') {
     const m = floorMaterial(t.material);

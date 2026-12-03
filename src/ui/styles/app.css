@@ -1263,3 +1263,37 @@ div.pack-detail .tbtn { display: inline-flex; align-items: center; gap: 4px; hei
 .bp-lib-tile { color: var(--accent-ink); }
 .bp-card .room-thumb > span { display: grid; place-items: center; width: 100%; height: 100%; color: var(--line); }
 .bp-library .world-head > svg { color: var(--accent-ink); }
+
+/* ---------------------------------------------------------- BUILD TOOLS (STAGE 4.4c) */
+.tool-icon { display: grid; place-items: center; color: var(--accent-ink); }
+.array-bar { flex-wrap: wrap; justify-content: center; row-gap: 4px; width: max-content; max-width: calc(100vw - 20px); z-index: 6; }
+.array-fields { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.array-axis { display: inline-flex; align-items: center; gap: 0; }
+.array-bar .tbtn { display: inline-flex; align-items: center; gap: 4px; padding: 0 14px; white-space: nowrap; margin: 0 2px 3px; }
+.layer-bar {
+  position: absolute;
+  right: 62px;
+  bottom: calc(var(--inv-h) + 14px + var(--safe-b));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--ui);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  transition: bottom 0.22s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (max-width: 560px) {
+  .array-bar { left: 8px; right: 8px; transform: none; width: auto; justify-content: flex-start; }
+  .array-bar .bar-sep { display: none; }
+  .array-bar .tbtn { margin-left: auto; }
+  .array-fields { order: 2; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .array-fields > *, .array-axis .num-step { min-width: 0; }
+  .array-axis .num-step { flex: 1; }
+  .array-fields .num-step { justify-content: space-between; padding-left: 6px; }
+  .array-bar .num-step button { width: 28px; }
+  .array-bar .num-val { min-width: 28px; }
+  .array-fields .seg { justify-self: start; }
+}

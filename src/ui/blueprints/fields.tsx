@@ -45,11 +45,11 @@ export function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags:
 }
 
 /** Small numeric stepper (custom origin coordinates). */
-export function NumStep({ value, step, min, max, onChange, icon, label }: { value: number; step: number; min: number; max: number; onChange: (v: number) => void; icon: string; label: string }) {
+export function NumStep({ value, step, min, max, onChange, icon, label, stroke }: { value: number; step: number; min: number; max: number; onChange: (v: number) => void; icon: string; label: string; stroke?: boolean }) {
   const set = (v: number) => onChange(Math.round(Math.max(min, Math.min(max, v)) * 1000) / 1000);
   return (
     <div class="num-step" role="group" aria-label={label} data-tip={label}>
-      <Icon path={icon} size={18} />
+      <Icon path={icon} size={18} stroke={stroke} />
       <button type="button" aria-label={`${label} 減少`} disabled={value <= min} onClick={() => set(value - step)}><Icon path={I.mdiMinus} size={16} /></button>
       <span class="num-val">{+value.toFixed(3)}</span>
       <button type="button" aria-label={`${label} 增加`} disabled={value >= max} onClick={() => set(value + step)}><Icon path={I.mdiPlus} size={16} /></button>

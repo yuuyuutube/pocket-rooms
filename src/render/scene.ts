@@ -36,8 +36,10 @@ export interface SceneInput {
   ghostIds: Set<string>;
   ghostValid: boolean;
   highlights: Highlight[];
-  /** Hide one subtree entirely (unused for now, kept for drag variants). */
+  /** Height filter (STAGE 4.4c): not drawn at all (no shadow, no outline). */
   hidden?: Set<string>;
+  /** Height filter, single-layer editing: drawn faint (locked). */
+  dimmed?: Set<string>;
   /** Height of the fixed build plane to show as a grid (null / undefined: none). */
   buildPlane?: number | null;
   /** STAGE 4.4 multi-selection: every member gets the selection outline. */
@@ -311,11 +313,16 @@ export class RoomScene {
       const s = gridToScreen((r.box.x0 + r.box.x1) / 2, (r.box.y0 + r.box.y1) / 2, r.box.z0);
       v.root.position.set(s.x, s.y);
       const ghost = input.ghostIds.has(id);
-      v.root.alpha = ghost ? 0.72 : 1;
+      v.root.visible = !input.hidden?.has(id);
+      v.root.alpha = ghost ? 0.72 : input.dimmed?.has(id) ? 0.22 : 1;
       v.sprite.tint = ghost && !input.ghostValid ? 0xff9a9a : 0xffffff;
       if (v.root.parent !== parent) parent.addChild(v.root);
       v.root.zIndex = z;
       this.syncShadow(v, r, ghost);
+      if (v.shadow) {
+        v.shadow.visible = v.root.visible;
+        if (v.shadow.parent !== v.root && input.dimmed?.has(id)) v.shadow.alpha = 0.22;
+      }
     };
 
     this.rugOrder.forEach((id, i) => place(id, this.rugLayer, i));
@@ -428,7 +435,7 @@ export class RoomScene {
       }
     };
     const sel = input.selection ? input.resolved.get(input.selection) : undefined;
-    if (sel && !input.ghostIds.has(sel.inst.instanceId)) outline(sel, 0.16);
+    if (sel && !input.ghostIds.has(sel.inst.instanceId) && !input.hidden?.has(sel.inst.instanceId)) outline(sel, 0.16);
     if (input.group?.size) {
       for (const id of input.group) {
         const r = input.resolved.get(id);

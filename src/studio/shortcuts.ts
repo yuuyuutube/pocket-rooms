@@ -66,6 +66,11 @@ export function installShortcuts(studio: Studio, input: InputController, isBlock
       studio.escape();
     } else if (k === 'g') {
       studio.toggleGrid();
+    } else if (k === 'i') {
+      studio.togglePick();
+    } else if (k === 'enter' && studio.state.array) {
+      e.preventDefault();
+      studio.applyArray(studio.state.array.bad > 0);
     } else if (k === 'pageup' || k === 'pagedown') {
       e.preventDefault();
       studio.nudgeHeight(k === 'pageup' ? 1 : -1);
