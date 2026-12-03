@@ -58,7 +58,7 @@ npm run furniture:validate -- path/to/furniture.json
 
 使用和遊戲匯入完全相同的規則（`src/lab/packIO.ts` + `src/model/furnitureSchema.ts`）。輸出每件家具一行：`✓` 可匯入、`△` 可匯入但有需要人工檢查的項目、`✗` 有錯誤（每個錯誤附上欄位路徑，例如 `art.views.1.file`、`surfaces[0].rect`）。有錯誤時結束碼為 1。
 
-工具檢查：JSON 格式、格式與資料版本、必填欄位、ID 唯一、圖片是否存在、圖片格式與大小、占地、高度、碰撞體積、方向、承載面、變體、擺放類型；並提示錨點落在圖片外、圖片比例和占地 / 高度差很多、低承載面沒有分層碰撞等需要人眼確認的地方。工具**不會**判斷畫得好不好、透視自不自然。
+工具檢查：JSON 格式、格式與資料版本、必填欄位、ID 唯一、圖片是否存在、圖片格式與大小、占地、高度、碰撞體積、方向、承載面、變體、擺放類型；並提示錨點落在圖片外、圖片明顯比占地 + 高度的投影小（或比繪製模板大很多）、低承載面沒有分層碰撞等需要人眼確認的地方。工具**不會**判斷畫得好不好、透視自不自然。
 
 ### 匯入
 
@@ -83,4 +83,19 @@ npm run furniture:validate -- path/to/furniture.json
 
 ## 範例
 
-`public/packs/little-workshop/` 是用這條管線製作並匯入的原創系列「小小家具工房」，涵蓋地面、桌面、壁掛、地毯、多層承載、半透明、懸空裝飾、地板與壁紙，可以直接當作 `furniture.json` 的寫法參考。
+`public/packs/little-workshop/` 是用這條管線製作並匯入的原創系列「小小家具工房」（10 件家具 + 地板 + 壁紙），可以直接當作 `furniture.json` 的寫法參考：
+
+| 家具 | 示範的欄位 |
+| --- | --- |
+| 草莓蛋糕床 1×2 | 四方向、兩個各自畫圖的變體、床面承載面 + 分層碰撞（床身 + 床頭板） |
+| 復古奶油沙發 1×1 | 四方向、座墊承載面、座椅 / 椅背 / 扶手碰撞 |
+| 雙層展示架 1×0.5 | 兩個承載面（下層、頂層）、層板式 `collisionVolumes` |
+| 花邊小圓桌 0.75×0.75 | 方向 1 用 `mirrorOf` 鏡像方向 0 |
+| 奶油蘇打、草莓布丁 | 桌面小物（`stackTags: ["small"]`），放桌上或層架上 |
+| 拱形小窗 | 壁掛（`placementType: "wall"`、方向 0 / 1、`wallElevation`） |
+| 透明玻璃薄板 | 空間薄板：`placementModes: ["spatial"]`、`ground` 承載面、`walkableSurfaces`、半透明圖片 |
+| 懸空星星 | 空間裝飾：沒有承載面、`shadow: false`、方向 2 / 3 鏡像 |
+| 花朵圓地毯 2×2 | `placementType: "rug"`（不阻擋家具） |
+| 草莓磁磚地板、糖果條紋壁紙 | `materials[]`：`file`、`repeat`、`mode`、`fit` |
+
+重新產生：`npm run pack:little-workshop`；驗證：`npm run furniture:validate -- public/packs/little-workshop`。

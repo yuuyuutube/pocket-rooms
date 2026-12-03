@@ -74,6 +74,8 @@ src/
 scripts/
   reference-assets.ts     產生 docs/reference/ 參考圖
   furniture-validate.ts   npm run furniture:validate（給 AI Agent 的素材驗證）
+  little-workshop.ts      npm run pack:little-workshop（產生範例家具檔 public/packs/little-workshop/）
+public/packs/little-workshop/  範例結構化家具檔（furniture.json + images/），也是匯入測試的固定資料
 ```
 
 ## 資料流
