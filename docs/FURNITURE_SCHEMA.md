@@ -129,6 +129,8 @@ UsageLimit = { scope: 'furniture' | 'room' | 'world' | 'functionType'; max: numb
 - 狀態：`FurnitureInstance.customState`（個體）、`RoomData.functionState`（房間，匯入時保留，上限 64KB）；世界層級狀態屬於 STAGE 5.2。
 - 安全：匯入的 JSON、SVG、素材包只能**指名**內建功能並傳入純值，永遠不執行任何程式碼；參數若是物件或函式會被拒絕。
 - 不得把功能做成強迫經營、每日任務或照顧義務；世界管理類必要功能永遠保留一般 UI 入口，移除家具不會造成操作死鎖。
+- 觸發的接點已預留：`studio/functions.ts` 的 `FunctionHost` 介面與 `Studio.functionHost`。欣賞模式點一下有 `functions` 的家具時呼叫 `functionHost.activate(...)`；編輯模式點一下永遠是選取。目前沒有註冊任何功能，所以功能性家具的行為和一般家具完全相同。
+- 工坊、匯入、匯出會原樣保留 `abilities`、`functions`、`limits`（不提供編輯介面，見 FURNITURE_LAB §10）。
 
 ## FurnitureInstance（房間中的家具個體）
 

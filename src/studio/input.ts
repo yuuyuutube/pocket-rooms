@@ -102,7 +102,7 @@ export class InputController {
     if (this.mode === 'studio') {
       this.studio.pointerUp(this.world(e), { touch: e.pointerType !== 'mouse' });
     } else if (this.mode === 'pan' && this.moved < 6 && e.button === 0) {
-      this.studio.tapEmpty();
+      this.studio.tap(this.world(e));
     }
     this.mode = 'none';
   };

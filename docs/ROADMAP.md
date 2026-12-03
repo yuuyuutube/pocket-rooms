@@ -55,7 +55,7 @@
 
 ## STAGE 5.2｜功能性家具引擎（正式需求）
 
-資料欄位已在 STAGE 3 預留（`abilities`、`functions`、`limits`、`customState`、`RoomData.functionState`，見 FURNITURE_SCHEMA「功能性家具」）。
+資料欄位已在 STAGE 3 預留（`abilities`、`functions`、`limits`、`customState`、`RoomData.functionState`，見 FURNITURE_SCHEMA「功能性家具」）。欣賞模式的觸發接點也已預留（`studio/functions.ts` 的 `FunctionHost`、`Studio.tap`），5.2 只需要實作 Registry 並註冊到 `studio.functionHost`。
 
 1. **Function Registry**：內建、可信任的功能表（`room.bgm`、未來的 `room.weather`、`room.portal` 等），每個功能宣告參數 schema、觸發方式、作用範圍與移除行為。家具資料只能指名功能與傳入純值；匯入的 JSON / SVG / 素材包永遠不執行程式碼。
 2. **共用功能**：CD 播放器、唱機、音樂盒都綁定 `room.bgm`，差異只在參數（曲目、音量）與外觀。

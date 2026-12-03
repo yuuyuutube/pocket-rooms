@@ -2,6 +2,7 @@
  * ROOM STUDIO controller. Owns the editing state machine and is the only place that
  * mutates the current room. The scene (Pixi) and UI (Preact) are views of its state.
  */
+import type { FunctionHost } from './functions';
 import { ENGINE } from '../engine/config';
 import { gridToScreen, screenToGrid, screenToWall, type Vec2 } from '../engine/iso';
 import { isSpatial, nearestRotation } from '../engine/geometry';
@@ -427,6 +428,23 @@ export class Studio {
 
   tapEmpty() {
     if (this.state.tool.kind === 'select') this.select(null);
+  }
+
+  /** Function registry (STAGE 5.2); none is registered yet. See studio/functions.ts. */
+  functionHost?: FunctionHost;
+
+  /**
+   * A tap that did not start a drag. Edit mode: clears the selection. View mode: activates the
+   * functions of the furniture under the pointer (when a registry is present); never selects.
+   */
+  tap(p: Vec2) {
+    if (this.state.mode === 'view' && !this.state.photo) {
+      const id = this.scene.pickAll(p)[0];
+      const r = id ? this.resolved().get(id) : undefined;
+      if (r && r.def.functions?.length) this.functionHost?.activate(r.inst, r.def, r.def.functions);
+      return;
+    }
+    this.tapEmpty();
   }
 
   // ------------------------------------------------------------------ move

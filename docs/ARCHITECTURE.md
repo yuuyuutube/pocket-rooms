@@ -54,6 +54,7 @@ src/
     studio.ts      狀態機：模式、工具、拖曳、擺放、塗地板、建造高度、Undo、存檔
     input.ts       Pointer Events：滑鼠 + 觸控 + 雙指縮放 + 滾輪
     shortcuts.ts   鍵盤快捷鍵
+    functions.ts   功能性家具的觸發介面（STAGE 5.2 預留；欣賞模式點一下 → FunctionHost，編輯模式 = 選取）
   ui/          Preact 介面（全部自繪：沒有原生 select / checkbox / radio / alert / confirm）
     HeightPanel.tsx  空間建造的高度面板（只在放置 / 選取空間物件時出現）
   lab/         FURNITURE LAB（延遲載入）
