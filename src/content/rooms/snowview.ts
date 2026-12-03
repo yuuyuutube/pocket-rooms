@@ -7,7 +7,7 @@ export function snowviewRoom() {
   room.floorData.tiles.fill('wood-light');
   room.wallData.left.wallpaper='cream-stripe';
   room.wallData.right.wallpaper='wood-panel';
-  room.environmentSettings={background:'#e4e9e4',exterior:'snow-pines'};
+  room.environmentSettings={background:'#e4e9e4',exterior:'onsen-snow-garden'};
   const items:FurnitureInstance[]=[];
   const add=(id:string,x:number,y:number,rotation:Rotation=0,variant?:string)=>{
     const inst:FurnitureInstance={instanceId:newId('fi'),furnitureId:id,position:{x,y,z:0},rotation,variant};items.push(inst);return inst;

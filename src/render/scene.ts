@@ -165,7 +165,8 @@ export class RoomScene {
     this.skyMotion.clear();
     if (!this.last) return;
     for (const s of exteriorSky(this.last.room, this.reducedMotion ? 0 : this.motionTime)) {
-      this.skyMotion.ellipse(s.x, s.y, s.rx, s.ry).fill({ color: s.color, alpha: s.alpha });
+      const shape = s.points ? this.skyMotion.poly(s.points, true) : this.skyMotion.ellipse(s.x, s.y, s.rx, s.ry);
+      shape.fill({ color: s.color, alpha: s.alpha });
     }
   }
 

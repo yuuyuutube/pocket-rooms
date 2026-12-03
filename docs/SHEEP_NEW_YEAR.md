@@ -51,7 +51,7 @@
 - 畫廊：`http://localhost:5192/gallery.html?collection=sheep-new-year&s=1.5&v=8`
 - 遊戲：`http://localhost:5192/` →「主題系列」→「綿羊迎春・福氣小町」。
 - 完整示範房：「我的房間們」→「新房間」→「綿羊迎春小町」。不會自動修改既有房間。
-- 示範房為 10×8，收錄全部 12 款，門松另有一件配對擺設。使用現有木地板、壁紙與純色背景，沒有新增外景。
+- 示範房為 10×8，收錄全部 12 款，門松另有一件配對擺設。後續獨立分支 `art/seasonal-exteriors` 新增「晨光初詣參道」，作為新建示範房的預設外景；鳥居、神社與紙燈籠皆重新建模，注連繩紙垂輕輕搖動。詳見 [SEASONAL_EXTERIORS.md](SEASONAL_EXTERIORS.md)。
 - 畫廊維持靜態便於檢查造型，動效在實際房間觀看。
 - `node scripts/preview-new-year.mjs` 輸出兩色、四方向共六張圖表至 `../tmp/new-year-art`，可指定第一個參數更換輸出資料夾。
 

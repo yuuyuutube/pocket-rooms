@@ -84,14 +84,15 @@ for (const def of [...MY_FIRST_ROOM, ...BLOCK_STUDIO, ...CHRISTMAS, ...SNOWVIEW_
     figure.append(caption, views); root.querySelector('.models')!.appendChild(figure);
   }
 }
-if (!collection && (!only || only === 'exterior')) {
+if (!only || only === 'exterior') {
   const section = document.createElement('section');
   const title = document.createElement('h2'); title.textContent = '房間外景'; section.appendChild(title);
   const previews = document.createElement('div'); previews.className = 'models';
   for (const e of EXTERIORS) {
+    if (collection && e.collectionId !== collection) continue;
     const figure = document.createElement('figure'), caption = document.createElement('figcaption'), image = new Image();
     caption.textContent = e.name; image.src = exteriorThumb(e.id)!; image.alt = e.name; image.style.width = '360px';
     figure.append(caption, image); previews.appendChild(figure);
   }
-  section.appendChild(previews); root.querySelector('main')!.appendChild(section);
+  if (previews.childElementCount) { section.appendChild(previews); root.querySelector('main')!.appendChild(section); }
 }

@@ -18,5 +18,5 @@ export const CURRENT_RELEASE = {
     'xmas-snow-window', 'xmas-wreath', 'xmas-rug', 'xmas-gift', 'xmas-long-gift',
     'xmas-snow-globe', 'xmas-tree-cake', 'xmas-cocoa', 'xmas-reindeer',
   ],
-  exteriors: ['snow-pines', 'christmas-town', 'aurora-night'],
+  exteriors: ['snow-pines', 'christmas-town', 'aurora-night', 'onsen-snow-garden', 'new-year-shrine'],
 };
