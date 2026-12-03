@@ -3,6 +3,8 @@ import { MY_FIRST_ROOM } from '../content/furniture/my-first-room';
 import { renderModel } from '../art/models';
 import { scaleReferenceSvg } from './scaleReference';
 import { CHRISTMAS } from '../content/furniture/christmas';
+import { SNOWVIEW_INN } from '../content/furniture/snowview-inn';
+import { SHEEP_NEW_YEAR } from '../content/furniture/sheep-new-year';
 import { BLOCK_STUDIO } from '../content/furniture/block-studio';
 import { EXTERIORS } from '../content/exteriors';
 import { exteriorThumb } from '../art/exterior';
@@ -51,7 +53,7 @@ function img(svg: string, w: number, h: number, title: string): HTMLImageElement
 }
 if (only || collection) root.querySelector('#scale')!.remove();
 const seriesNav = document.createElement('nav');
-for (const [name, href] of [['全部家具', '?s=1.5'], ['聖誕節系列', '?collection=warm-christmas&s=1.5'], ['房間外景', '?only=exterior']]) {
+for (const [name, href] of [['全部家具', '?s=1.5'], ['綿羊迎春・福氣小町', '?collection=sheep-new-year&s=1.5'], ['雪見溫泉旅館', '?collection=snowview-inn&s=1.5'], ['聖誕節系列', '?collection=warm-christmas&s=1.5'], ['房間外景', '?only=exterior']]) {
   const a = document.createElement('a'); a.textContent = name; a.href = href; seriesNav.appendChild(a);
 }
 root.querySelector('header')!.appendChild(seriesNav);
@@ -64,7 +66,7 @@ for (const id of only || collection ? [] : ['mfr-dining-chair', 'mfr-long-table'
   figure.append(caption, img(svg, Number(doc.getAttribute('width')), Number(doc.getAttribute('height')), `${def.name}與二頭身人偶比例`));
   root.querySelector('.refs')!.appendChild(figure);
 }
-for (const def of [...MY_FIRST_ROOM, ...BLOCK_STUDIO, ...CHRISTMAS]) {
+for (const def of [...MY_FIRST_ROOM, ...BLOCK_STUDIO, ...CHRISTMAS, ...SNOWVIEW_INN, ...SHEEP_NEW_YEAR]) {
   if (only && !def.id.includes(only)) continue;
   if (collection && def.collectionId !== collection) continue;
   for (const v of def.variants.slice(0, variantsCount)) {
