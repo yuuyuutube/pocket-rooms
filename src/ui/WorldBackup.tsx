@@ -39,6 +39,7 @@ const ROWS: Array<{ key: keyof BackupCounts; icon: string; label: string }> = [
   { key: 'collections', icon: I.mdiShapeOutline, label: '系列' },
   { key: 'drafts', icon: I.mdiPencilRuler, label: '工坊草稿' },
   { key: 'blueprints', icon: I.mdiLayersTripleOutline, label: '藍圖' },
+  { key: 'photos', icon: I.mdiImageAlbum, label: '照片' },
   { key: 'assets', icon: I.mdiImageMultipleOutline, label: '圖片' },
   { key: 'kv', icon: I.mdiCogOutline, label: '偏好設定' },
 ];

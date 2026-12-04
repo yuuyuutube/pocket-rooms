@@ -13,6 +13,7 @@ import { roomCategories, type RoomCategory } from '../data/roomCategories';
 import type { RoomMeta } from '../data/repo';
 import * as I from './icons';
 import { BackupButton } from './WorldBackup';
+import { PhotoAlbum } from './photos/PhotoAlbum';
 import { RoomSheet } from './world/RoomSheet';
 import { NewRoomSheet } from './world/NewRoomSheet';
 import { CategoryEditor } from './world/CategoryEditor';
@@ -33,6 +34,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
   const [creating, setCreating] = useState(false);
   const [editingCats, setEditingCats] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const [album, setAlbum] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   useDismiss(sortOpen, sortRef, () => setSortOpen(false));
 
@@ -57,7 +59,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
     return () => { alive = false; };
   }, [s.rooms, coverTick]);
 
-  const busy = creating || editingCats || !!sheet || sortOpen;
+  const busy = creating || editingCats || !!sheet || sortOpen || album;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || dialogs.isOpen() || busy) return;
@@ -125,6 +127,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
             </div>
           )}
         </div>
+        <IconButton icon={I.mdiImageAlbum} label="相簿" onClick={() => setAlbum(true)} />
         <BackupButton />
         <IconButton icon={I.mdiHomePlusOutline} label="新房間" tone="accent" onClick={() => setCreating(true)} />
       </div>
@@ -185,6 +188,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
           onRetakeCover={() => void retakeCover(sheetMeta.id)}
         />
       )}
+      {album && <PhotoAlbum onClose={() => setAlbum(false)} onCoverChanged={() => void studio.refreshRooms()} />}
       {creating && (
         <NewRoomSheet
           categories={categories}

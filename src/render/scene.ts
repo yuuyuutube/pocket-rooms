@@ -83,6 +83,8 @@ export class RoomScene {
   private drawOrder: string[] = [];
   private rugOrder: string[] = [];
   private last?: SceneInput;
+  /** The room as last drawn (photo mode: with its photo-only wall settings). */
+  get shownRoom() { return this.last?.room; }
   private onNeedRender: () => void = () => {};
   /** Texture keys with a pending load callback (one callback per key, never per update). */
   private waiting = new Set<string>();
@@ -560,6 +562,16 @@ export class RoomScene {
     this.world.y = this.app.screen.height / 2 - c.y * z;
   }
 
+  /** Camera so that the world box `b` covers the client box `c` (PHOTO STUDIO auto framing). */
+  showBox(b: { x: number; y: number; w: number; h: number }, c: { x: number; y: number; w: number; h: number }) {
+    const r = this.app.canvas.getBoundingClientRect();
+    // may go below the editor's minimum zoom: a whole room must fit a small frame on phones
+    const z = clamp(c.w / Math.max(1e-6, b.w), 0.05, ENGINE.maxZoom);
+    this.world.scale.set(z);
+    this.world.x = c.x + c.w / 2 - r.left - (b.x + b.w / 2) * z;
+    this.world.y = c.y + c.h / 2 - r.top - (b.y + b.h / 2) * z;
+  }
+
   panBy(dx: number, dy: number) {
     this.world.x += dx;
     this.world.y += dy;
@@ -610,6 +622,24 @@ export class RoomScene {
       b.top = Math.min(b.top, y0);
       b.right = Math.max(b.right, x0 + v.art.width);
       b.bottom = Math.max(b.bottom, y0 + v.art.height);
+    }
+    return b;
+  }
+
+  /** Bounds of the furniture art only (world px), undefined for an empty room. */
+  furnitureBounds(): { left: number; top: number; right: number; bottom: number } | undefined {
+    let b: { left: number; top: number; right: number; bottom: number } | undefined;
+    for (const v of this.views.values()) {
+      if (!v.art || !v.root.visible) continue;
+      const x0 = v.root.position.x - v.art.anchorX;
+      const y0 = v.root.position.y - v.art.anchorY;
+      if (!b) b = { left: x0, top: y0, right: x0 + v.art.width, bottom: y0 + v.art.height };
+      else {
+        b.left = Math.min(b.left, x0);
+        b.top = Math.min(b.top, y0);
+        b.right = Math.max(b.right, x0 + v.art.width);
+        b.bottom = Math.max(b.bottom, y0 + v.art.height);
+      }
     }
     return b;
   }

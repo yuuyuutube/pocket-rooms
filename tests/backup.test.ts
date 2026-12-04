@@ -22,7 +22,7 @@ const SAMPLE = sampleRoom();
 /** Writes the legacy samples RAW (as an older version left them). */
 async function legacyWorld() {
   const d = await db();
-  for (const s of ['rooms', 'furniture', 'collections', 'materials', 'drafts', 'blueprints', 'kv', 'assets'] as const) await d.clear(s);
+  for (const s of ['rooms', 'furniture', 'collections', 'materials', 'drafts', 'blueprints', 'photos', 'kv', 'assets'] as const) await d.clear(s);
   await d.put('rooms', ROOM_STAGE1 as never);
   await d.put('rooms', ROOM_STAGE2 as never);
   await d.put('rooms', SAMPLE);

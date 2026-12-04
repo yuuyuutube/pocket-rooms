@@ -46,10 +46,13 @@ src/
     backdrop.ts    地板 + 牆面整張預先合成（一張貼圖）
     textures.ts    家具貼圖快取（每種 定義×顏色×方向×解析度 一張）+ 點選用 alpha mask
     scene.ts       RoomScene：圖層、排序、陰影、高亮、點選、相機
-    photo.ts       拍照：高解析度重畫、隱藏編輯輔助、輸出 PNG
+    photo.ts       拍照：高解析度重畫房間（透明，指定 px）、隱藏編輯輔助、取景座標換算
+    photoLayout.ts PHOTO STUDIO 幾何：畫布比例、輸出大小、取景（不變形）、裝置上限、樣式版面（純函式）
+    photoCompose.ts PHOTO STUDIO 樣式合成（2D canvas）：背景、紙張、卡片、文字、家具列
     poster.ts      系列型錄海報（純 canvas）
   data/        IndexedDB
-    db.ts          schema（rooms / furniture / collections / materials / drafts / assets / kv）；`?world=` 測試資料庫
+    db.ts          schema（rooms / furniture / collections / materials / drafts / blueprints / photos / assets / kv，DB v4）；`?world=` 測試資料庫
+    photos.ts      相簿（STAGE 4.5）：照片紀錄 + 自己的兩張圖片，單一 transaction 儲存與刪除
     repo.ts        roomsRepo、furnitureRepo、prefs
     roomCategories.ts  房間分類（kv，可自由編輯）
     backup.ts      WORLD BACKUP：讀取整個世界、打包 ZIP、驗證預覽、單一 transaction 取代還原（docs/WORLD_BACKUP.md）
@@ -146,6 +149,8 @@ public/packs/little-workshop/  範例結構化家具檔（furniture.json + image
 | `content/blueprints.ts` | 6 個唯讀範例藍圖（由內建家具擷取） |
 | `engine/array.ts` | 批次排列與階梯（STAGE 4.4c）：`arrayOffsets`、`buildArray`（每份以 `transformGroup` 驗證、放不下的逐份回報）；純函式 |
 | `ui/BuildTools.tsx` | 批次排列列（排列 / 階梯、預覽、放不下的原因）與高度篩選列；吸管在 `Studio.eyedrop` |
+| `ui/photos/shot.ts` | PHOTO STUDIO 拍照計畫（STAGE 4.5）：取景框與拍照共用同一份 `planShot`；`takeShot` 重畫房間再合成樣式 |
+| `ui/PhotoMode.tsx`、`ui/photos/PhotoAlbum.tsx` | 拍照列、取景框、結果頁；相簿（佔用空間、搜尋、批次刪除、封面）。`docs/PHOTO_STUDIO.md` |
 | `ui/blueprints/*` | 藍圖工具列（工作室 `tool.kind === 'blueprint'`）、存成藍圖面板、藍圖收藏庫與詳細頁、測試房間編輯（sandbox，`sandboxControl.actions`） |
 
 高度預覽與放置都在世界座標完成，所以與相機縮放無關；每次放置或調整高度只產生一個 Undo 步驟。

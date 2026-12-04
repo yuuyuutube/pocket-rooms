@@ -99,6 +99,8 @@ export interface StudioState {
   array: ArrayState | null;
   /** Height filter; null when off. View state only (never saved, never in undo). */
   layer: LayerFilter | null;
+  /** PHOTO STUDIO: walls shown in photos (view only, the room keeps its own setting). */
+  photoWalls: { left: boolean; right: boolean };
 }
 
 export type Marquee = { x0: number; y0: number; x1: number; y1: number };
@@ -145,7 +147,7 @@ export class Studio {
       room, mode: 'edit', tool: { kind: 'select' }, selection: null, canUndo: false, canRedo: false,
       save: 'saved', rooms: [], favorites: [], recents: [], showGrid: true, photo: false, dragging: false, bump: 0, viewTick: 0,
       buildZ: 0, zSnap: ENGINE.zSnapDefault, heightAuto: true, ghostZ: null, sandbox: null,
-      group: [], boxSelect: false, marqueeMode: 'screen', stack: [], bpPreview: null, array: null, layer: null,
+      group: [], boxSelect: false, marqueeMode: 'screen', stack: [], bpPreview: null, array: null, layer: null, photoWalls: { left: true, right: true },
     };
   }
 
@@ -174,7 +176,14 @@ export class Studio {
 
   renderScene() {
     const d = this.display;
-    const room = d?.room ?? this.state.room;
+    let room = d?.room ?? this.state.room;
+    if (this.state.photo) {
+      // photo walls are a view setting: the room data is never changed
+      const w = this.state.photoWalls;
+      if (w.left !== room.wallData.left.visible || w.right !== room.wallData.right.visible) {
+        room = { ...room, wallData: { ...room.wallData, left: { ...room.wallData.left, visible: w.left }, right: { ...room.wallData.right, visible: w.right } } };
+      }
+    }
     const editing = this.state.mode === 'edit' && !this.state.photo;
     this.scene.update({
       room,
@@ -298,7 +307,14 @@ export class Studio {
 
   setPhoto(photo: boolean) {
     this.cancel();
-    this.set({ photo, selection: null, group: [], tool: { kind: 'select' } });
+    const w = this.state.room.wallData;
+    // photo walls start as the room shows them
+    this.set({ photo, selection: null, group: [], tool: { kind: 'select' }, photoWalls: { left: w.left.visible, right: w.right.visible } });
+  }
+
+  /** PHOTO STUDIO: show / hide a wall in photos only. */
+  setPhotoWall(side: 'left' | 'right', visible: boolean) {
+    this.set({ photoWalls: { ...this.state.photoWalls, [side]: visible } });
   }
 
   toggleGrid() {

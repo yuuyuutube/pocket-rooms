@@ -29,6 +29,8 @@ export {
   mdiArrowBottomLeftThick, mdiCrosshairsGps, mdiTagMultipleOutline, mdiTextLong,
   mdiEyedropper, mdiViewGridPlusOutline, mdiStairsUp, mdiArrowExpandHorizontal, mdiArrowExpandVertical, mdiArrowTopLeft, mdiArrowTopRight,
   mdiArrowBottomLeft, mdiArrowBottomRight, mdiArrowUp, mdiEyeOffOutline, mdiFormatVerticalAlignTop, mdiLayersSearchOutline,
+  mdiTableFurniture, mdiPostageStamp, mdiCardAccountDetailsOutline, mdiImageAlbum, mdiImageSizeSelectLarge, mdiFormatTitle,
+  mdiTextBoxOutline, mdiCursorMove, mdiNoteTextOutline, mdiCheckboxMultipleMarkedOutline, mdiCameraOutline, mdiSortClockDescendingOutline, mdiSortNumericDescending, mdiHarddisk,
 } from '@mdi/js';
 
 /** Custom glyphs in a 24x24 box (drawn to match the isometric room). */

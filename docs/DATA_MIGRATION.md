@@ -4,7 +4,7 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 
 ## 1. 資料盤點
 
-全部資料都在瀏覽器 IndexedDB，資料庫名稱 `pocket-rooms`（`DB_VERSION` 3）。內建家具、內建系列、內建地板 / 壁紙 / 外景都寫在程式碼裡，**不在資料庫**。
+全部資料都在瀏覽器 IndexedDB，資料庫名稱 `pocket-rooms`（`DB_VERSION` 4）。內建家具、內建系列、內建地板 / 壁紙 / 外景都寫在程式碼裡，**不在資料庫**。
 
 | Store | Key | 內容 | 版本欄位 | 誰會寫 |
 |---|---|---|---|---|
@@ -15,7 +15,8 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 | `drafts` | `id` | 工坊草稿 `{ id, kind, data, publishedId?, savedAt }`；房間不讀 | 依 `data` | 工坊 |
 | `assets` | `id` | 圖片 Blob `{ id, blob, type, createdAt }`；工坊圖片以內容雜湊 `img-<32hex>` 為 id | 無 | 封面、工坊、匯入 |
 | `blueprints` | `id` | 藍圖 `Blueprint`（STAGE 4.4b，DB v3 新增）：家具以 id 引用、依賴清單、版本家族、封面 asset；範例藍圖寫在程式碼裡，不在這裡 | `schemaVersion`（目前 1；`sanitizeBlueprint` 驗證） | 存成藍圖、編輯後存新版本、家具包安裝 |
-| `kv` | 字串 key（out-of-line） | `furnitureMeta`（玩家的家具標籤 / 內建家具封存）、`installedPacks`（已安裝的家具包：版本、每件對應的本地 ID 與內容雜湊、示範房間、藍圖、歷史）、`blueprintSampleFavs`（範例藍圖的愛心）、`collectionView`、`posterPrefs`、`roomCategories`、`worldSort`、`favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
+| `photos` | `id` | 相簿照片 `PhotoRecord`（STAGE 4.5，DB v4 新增）：名稱、標籤、圖片與預覽（`assets` id，每張照片自己擁有）、尺寸、大小、拍攝的房間、拍照設定 | 無（`sanitizePhoto` 驗證） | 拍照「存入相簿」 |
+| `kv` | 字串 key（out-of-line） | `furnitureMeta`（玩家的家具標籤 / 內建家具封存）、`installedPacks`（已安裝的家具包：版本、每件對應的本地 ID 與內容雜湊、示範房間、藍圖、歷史）、`blueprintSampleFavs`（範例藍圖的愛心）、`collectionView`、`posterPrefs`、`photoPrefs`（拍照偏好）、`roomCategories`、`worldSort`、`favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
 
 引用關係（刪除或清理前必須檢查）：
 
@@ -25,6 +26,7 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 - `kv.furnitureMeta` → 家具 id。
 - 房間內 `FurnitureInstance.groupId`（STAGE 4.4，選填）只是同一房間內的群組標記，不引用其他資料；不合法的值在 `sanitizeInstance` 丟棄，舊房間不需要遷移。
 - 藍圖 → 家具定義（`items[].furnitureId`，內建或 `furniture` store）、封面（`assets`）、同家族的第一版（`family`，找不到只是不顯示版本列）。家具定義遺失時藍圖保留、詳細頁列為遺失且不能放置；**已放進房間的藍圖就是普通家具個體，不再引用藍圖**，刪除藍圖不影響房間。DB v3 只新增 store，v2 的世界升級後藍圖為空，不需要遷移；沒有 `data/blueprints.json` 的舊備份照常還原。
+- 照片 → 圖片（`image`、`thumb`，只屬於這張照片）、拍攝的房間（`room`，只是紀錄，房間改名或刪除不影響照片）。照片是獨立的圖片快照，不引用房間內容。用照片設定的封面是**另存的縮小副本**，刪除照片不影響封面。DB v4 只新增 store，v3 的世界升級後相簿為空；沒有 `data/photos.json` 的舊備份照常還原。
 - `kv.installedPacks` → 家具 id、地板 / 壁紙 id、房間 id、系列 id、封面 asset；找不到的本地 id 只表示那件已不存在（比對時視為新家具），讀取時經過 `sanitizeInstalled`。
 - 素材 → 圖片（`assetId`、`source`）。
 - 草稿 → 圖片、對應的已發布 id。

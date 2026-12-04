@@ -8,6 +8,7 @@
  *  drafts      FURNITURE LAB work in progress (v2): never read by rooms
  *  materials   published custom floors / wallpapers (v2)
  *  blueprints  BLUEPRINT library (v3, STAGE 4.4)
+ *  photos      PHOTO ALBUM records (v4, STAGE 4.5); pictures live in `assets`
  *
  * Upgrades only ever add stores; existing records are never rewritten by an upgrade.
  * Every store except `kv` and `assets` uses `id` as its key path; WORLD BACKUP relies on that
@@ -16,6 +17,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { CollectionDef, CustomMaterial, FurnitureDefinition, RoomData } from '../model/types';
 import type { Blueprint } from '../model/blueprint';
+import type { PhotoRecord } from '../model/photo';
 
 export interface AssetRecord {
   id: string;
@@ -43,6 +45,7 @@ interface PocketDB extends DBSchema {
   drafts: { key: string; value: DraftRecord };
   materials: { key: string; value: CustomMaterial };
   blueprints: { key: string; value: Blueprint };
+  photos: { key: string; value: PhotoRecord };
 }
 
 /**
@@ -55,9 +58,9 @@ export function worldName(): string {
   return w && /^[a-z0-9-]{1,32}$/.test(w) ? w : '';
 }
 export const DB_NAME = worldName() ? `pocket-rooms--${worldName()}` : 'pocket-rooms';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 /** Stores whose records are `{ id, ... }` objects, in restore order. */
-export const RECORD_STORES = ['rooms', 'furniture', 'collections', 'materials', 'drafts', 'blueprints'] as const;
+export const RECORD_STORES = ['rooms', 'furniture', 'collections', 'materials', 'drafts', 'blueprints', 'photos'] as const;
 export type RecordStore = (typeof RECORD_STORES)[number];
 export const ALL_STORES = [...RECORD_STORES, 'kv', 'assets'] as const;
 
@@ -75,6 +78,7 @@ export function db(): Promise<IDBPDatabase<PocketDB>> {
         if (!d.objectStoreNames.contains('drafts')) d.createObjectStore('drafts', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('materials')) d.createObjectStore('materials', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('blueprints')) d.createObjectStore('blueprints', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', { keyPath: 'id' });
       },
     });
   }
