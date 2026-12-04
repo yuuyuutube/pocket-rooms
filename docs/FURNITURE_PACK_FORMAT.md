@@ -74,7 +74,7 @@ my-pack.zip
   "description": "……",
   "creator": "Agent A",
   "releasedAt": "2026-12-01",
-  "gameVersion": "0.4.0",
+  "gameVersion": "1.0.0",
   "collection": { "id": "snowview-onsen", "name": "雪見溫泉旅館", "subtitle": "雪見の湯宿", "description": "……", "color": "#7aa6c2" },
   "cover": "preview/cover.webp",
   "furniture": [{ "id": "snowview.yukata", "version": 1 }, { "id": "snowview.milk-machine", "version": 2 }],

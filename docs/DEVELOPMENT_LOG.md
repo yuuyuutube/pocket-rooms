@@ -1,5 +1,9 @@
 # 開發紀錄
 
+## 2026-12-04｜v1.0.0
+
+- 確認發行：`GAME_VERSION` 與 package.json 改為 1.0.0，Release Notes 定稿（docs/RELEASE_NOTES_v1.0.md）。新備份與家具包的 manifest 寫入 `gameVersion: "1.0.0"`；0.x 製作的備份與家具包比目前版本舊，照常還原與匯入，不出現「為較新遊戲製作」的提示。
+
 ## 2026-12-04｜STAGE 4.7 效能與 v1.0 驗收
 
 - 量測環境、規模、數字與已知限制：docs/PERFORMANCE.md；逐項驗收：docs/ACCEPTANCE_V1.md。
@@ -18,7 +22,7 @@
   - 回歸（瀏覽器）：放置、桌面小物、拖曳帶著小物、旋轉、複製、碰撞拒絕、刪除確認、Undo / Redo、壁掛、地板、壁紙、懸空方塊、薄板、重新整理後全部保留、每個房間的鏡頭、工坊、拍照模式。
   - §14：功能性家具的欄位在所有資料流程都保留；功能槽位與集中式限制判定記錄在 ROADMAP。
 - 測試：新增 `tests/progressive.test.ts`（3）、`tests/depthsort.test.ts`（2）、`tests/pack.test.ts` 真實系列（1）；場景替身加上 `releaseUnused`。全部 247 項通過，`npm run build` 通過。
-- 沒有做：實體手機驗收；v1.0 版本號（`GAME_VERSION` 仍是 0.4.0，Release Notes 草稿在 docs/RELEASE_NOTES_v1.0.md）。
+- 沒有做：實體手機驗收。（版本號在下一筆紀錄改為 1.0.0。）
 
 ## 2026-12-04｜STAGE 4.6 WORLD BACKUP 完整版
 

@@ -25,7 +25,7 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 
 ## 狀態
 
-STAGE 0–4 完成（MY WORLD：房間收藏、家具收藏、家具包、藍圖、PHOTO STUDIO、世界備份）。v1.0 驗收結果見 [docs/ACCEPTANCE_V1.md](docs/ACCEPTANCE_V1.md)，長期使用規模（1000+ 家具、50+ 房間、數百藍圖）的實測與已知限制見 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)，發行說明草稿見 [docs/RELEASE_NOTES_v1.0.md](docs/RELEASE_NOTES_v1.0.md)。
+STAGE 0–4 完成（MY WORLD：房間收藏、家具收藏、家具包、藍圖、PHOTO STUDIO、世界備份）。v1.0 驗收結果見 [docs/ACCEPTANCE_V1.md](docs/ACCEPTANCE_V1.md)，長期使用規模（1000+ 家具、50+ 房間、數百藍圖）的實測與已知限制見 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)，目前版本 v1.0.0，發行說明見 [docs/RELEASE_NOTES_v1.0.md](docs/RELEASE_NOTES_v1.0.md)。
 
 ## 目前可以做什麼（STAGE 0–4、空間建造、BLOCK STUDIO 第一部分）
 

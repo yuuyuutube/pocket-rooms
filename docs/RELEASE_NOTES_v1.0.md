@@ -1,6 +1,6 @@
-# POCKET ROOMS v1.0 Release Notes（草稿）
+# POCKET ROOMS v1.0 Release Notes
 
-> 狀態：STAGE 4 驗收已完成（[ACCEPTANCE_V1.md](ACCEPTANCE_V1.md)）。遊戲版本號 `GAME_VERSION` 目前仍是 `0.4.0`，確認發行時再改成 `1.0.0`，這份文件同時拿掉「草稿」。
+> 2026-12-04｜遊戲版本 `1.0.0`。STAGE 4 驗收結果見 [ACCEPTANCE_V1.md](ACCEPTANCE_V1.md)。新的備份與家具包會寫入 `gameVersion: "1.0.0"`；0.x 的備份與家具包照常可以還原與匯入。
 
 一款獨立完整的私人房間布置遊戲：純前端、離線可玩、所有資料存在瀏覽器裡，不需要帳號或伺服器。
 

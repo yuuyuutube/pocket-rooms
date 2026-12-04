@@ -57,7 +57,7 @@ STAGE 4（MY WORLD，目標 v1.0，需求見 `docs/stage4.md`）分批進行：
 - [x] 4.7 效能、回歸、文件、v1.0 驗收
   - [x] 4.7a 壓力世界、漸進式清單、家具格子記憶化、貼圖釋放（docs/PERFORMANCE.md）
   - [x] 4.7b 深度排序（格子候選 + 堆積）、刪除確認後使用當下的房間、驗收工具與真實系列家具包測試
-  - [x] 驗收報告 docs/ACCEPTANCE_V1.md；v1.0 Release Notes 草稿 docs/RELEASE_NOTES_v1.0.md（版本號 `GAME_VERSION` 仍是 0.4.0，等確認後再改成 1.0.0）
+  - [x] 驗收報告 docs/ACCEPTANCE_V1.md；v1.0 Release Notes docs/RELEASE_NOTES_v1.0.md；`GAME_VERSION` 1.0.0
 
 STAGE 4 之後留下的已知限制：見 docs/PERFORMANCE.md「已知限制」與 docs/ACCEPTANCE_V1.md「未完成 / 限制」（沒有實體手機驗收）。
 
