@@ -16,7 +16,7 @@ STAGE 4.0 的前置安全工作。任何會改動本機資料格式的修改，�
 | `assets` | `id` | 圖片 Blob `{ id, blob, type, createdAt }`；工坊圖片以內容雜湊 `img-<32hex>` 為 id | 無 | 封面、工坊、匯入 |
 | `blueprints` | `id` | 藍圖 `Blueprint`（STAGE 4.4b，DB v3 新增）：家具以 id 引用、依賴清單、版本家族、封面 asset；範例藍圖寫在程式碼裡，不在這裡 | `schemaVersion`（目前 1；`sanitizeBlueprint` 驗證） | 存成藍圖、編輯後存新版本、家具包安裝 |
 | `photos` | `id` | 相簿照片 `PhotoRecord`（STAGE 4.5，DB v4 新增）：名稱、標籤、圖片與預覽（`assets` id，每張照片自己擁有）、尺寸、大小、拍攝的房間、拍照設定 | 無（`sanitizePhoto` 驗證） | 拍照「存入相簿」 |
-| `kv` | 字串 key（out-of-line） | `furnitureMeta`（玩家的家具標籤 / 內建家具封存）、`installedPacks`（已安裝的家具包：版本、每件對應的本地 ID 與內容雜湊、示範房間、藍圖、歷史）、`blueprintSampleFavs`（範例藍圖的愛心）、`collectionView`、`posterPrefs`、`photoPrefs`（拍照偏好）、`roomCategories`、`worldSort`、`favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
+| `kv` | 字串 key（out-of-line） | `furnitureMeta`（玩家的家具標籤 / 內建家具封存）、`installedPacks`（已安裝的家具包：版本、每件對應的本地 ID 與內容雜湊、示範房間、藍圖、歷史）、`blueprintSampleFavs`（範例藍圖的愛心）、`collectionView`、`posterPrefs`、`photoPrefs`（拍照偏好）、`roomCategories`、`worldSort`、`favorites`、`recents`、`lastRoom`、`seeded`、`seedLevel`、`tourSeen`、`lastBackupAt`、`lastFullBackupAt`（STAGE 4.6，上次完整備份）、`thumb:<roomId>`（自動縮圖 data URL） | 無 | 偏好、縮圖 |
 
 引用關係（刪除或清理前必須檢查）：
 
@@ -71,3 +71,11 @@ http://localhost:5188/?world=bk-test
 - 已合併到 master 的系列（雪見溫泉旅館、綿羊迎春小町）以 master 為準。
 - 家具美術檔（`src/content/furniture/*`、`public/packs/*`）屬於各系列作者；資料層與 UI 的修改不要順手改動美術。
 - 使用者既有的房間、家具、草稿與測試資料（例如「LAB 測試房」「LW 驗收房」）一律保留；任何覆蓋本機資料的動作都必須經過使用者確認。
+
+## STAGE 4.6：選擇性備份與合併還原
+
+- 沒有新的 store，DB 仍是 v4。
+- 世界備份格式：完整 / 輕量備份仍寫 `formatVersion` 1；選擇性備份寫 2，讓舊版遊戲拒絕它（舊版只會整個取代）。manifest 新增 `included`；舊備份沒有 = 全部都有。
+- 輕量備份不再包含相簿照片（照片是可以重拍的成品，不影響重建世界）。
+- 合併還原給衝突項目新 id（`<id>-r2`…）時，新增紀錄裡所有指向它的值一起改（房間家具、地板與牆、快照、系列成員、藍圖家具 / 依賴 / 版本鏈、照片的房間、草稿、最愛、家具標籤、縮圖 key）。房間內的 `instanceId` / `parentInstanceId` / `surfaceId` 不變。詳見 docs/WORLD_BACKUP.md。
+- kv `lastFullBackupAt`：只在完整備份時寫入；沒有時沿用 `lastBackupAt`。

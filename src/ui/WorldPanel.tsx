@@ -12,7 +12,7 @@ import { kvGet, kvSet, worldName } from '../data/db';
 import { roomCategories, type RoomCategory } from '../data/roomCategories';
 import type { RoomMeta } from '../data/repo';
 import * as I from './icons';
-import { BackupButton } from './WorldBackup';
+import { BackupButton, DataPanel } from './WorldBackup';
 import { PhotoAlbum } from './photos/PhotoAlbum';
 import { RoomSheet } from './world/RoomSheet';
 import { NewRoomSheet } from './world/NewRoomSheet';
@@ -35,6 +35,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
   const [editingCats, setEditingCats] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [album, setAlbum] = useState(false);
+  const [data, setData] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   useDismiss(sortOpen, sortRef, () => setSortOpen(false));
 
@@ -59,7 +60,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
     return () => { alive = false; };
   }, [s.rooms, coverTick]);
 
-  const busy = creating || editingCats || !!sheet || sortOpen || album;
+  const busy = creating || editingCats || !!sheet || sortOpen || album || data;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || dialogs.isOpen() || busy) return;
@@ -128,7 +129,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
           )}
         </div>
         <IconButton icon={I.mdiImageAlbum} label="相簿" onClick={() => setAlbum(true)} />
-        <BackupButton />
+        <BackupButton onOpen={() => setData(true)} />
         <IconButton icon={I.mdiHomePlusOutline} label="新房間" tone="accent" onClick={() => setCreating(true)} />
       </div>
 
@@ -188,6 +189,7 @@ export function WorldPanel({ onClose, coverTick }: { onClose: () => void; coverT
           onRetakeCover={() => void retakeCover(sheetMeta.id)}
         />
       )}
+      {data && <DataPanel onClose={() => setData(false)} />}
       {album && <PhotoAlbum onClose={() => setAlbum(false)} onCoverChanged={() => void studio.refreshRooms()} />}
       {creating && (
         <NewRoomSheet

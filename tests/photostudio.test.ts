@@ -201,12 +201,13 @@ describe('photos in world backups', () => {
   beforeEach(clearAll);
   const known: KnownContent = { furniture: () => true, material: () => true, exterior: () => true };
 
-  it('round-trips photos with their pictures; light mode keeps them; a photo without its picture is skipped', async () => {
+  it('round-trips photos with their pictures; light mode leaves them out; a photo without its picture is skipped', async () => {
     const p = await photosRepo.save({ name: '留念', image: png(50), thumb: webp(), width: 2, height: 1, room: { id: 'room_a', name: '客廳' }, settings: { ...defaultPhotoSettings(), style: 'postcard' }, tags: ['旅行'] });
     const { zip, manifest } = await buildBackup(await readWorld());
     expect(manifest.counts.photos).toBe(1);
     const light = await buildBackup(await readWorld(), { mode: 'light' });
-    expect(light.manifest.assets.map((a) => a.id).sort()).toEqual([p.image, p.thumb].sort());
+    expect(light.manifest.counts.photos).toBe(0);
+    expect(light.manifest.assets).toEqual([]);
 
     await clearAll();
     const parsed = await parseBackup(zip, known);

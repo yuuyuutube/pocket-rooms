@@ -55,7 +55,9 @@ src/
     photos.ts      相簿（STAGE 4.5）：照片紀錄 + 自己的兩張圖片，單一 transaction 儲存與刪除
     repo.ts        roomsRepo、furnitureRepo、prefs
     roomCategories.ts  房間分類（kv，可自由編輯）
-    backup.ts      WORLD BACKUP：讀取整個世界、打包 ZIP、驗證預覽、單一 transaction 取代還原（docs/WORLD_BACKUP.md）
+    backup.ts      WORLD BACKUP：讀取整個世界、完整 / 輕量 / 選擇性打包 ZIP、驗證預覽、單一 transaction 取代或合併寫入（docs/WORLD_BACKUP.md）
+    worldMerge.ts  選擇性內容（含依賴）、合併計畫：圖片依內容比對、衝突保留兩份、ID 重新對應（純函式）
+    worldCare.ts   儲存空間統計、安全清理（交易內重查引用）、備份提醒
     assets.ts      圖片 Blob 存取（封面、未來的自訂家具圖）
     catalog.ts     FurnitureCatalog：內建 + 使用者家具、系列成員、玩家筆記（標籤 / 封存）、合併與複製
     furnitureSearch.ts  收藏搜尋、進階篩選、最近新增
@@ -150,6 +152,7 @@ public/packs/little-workshop/  範例結構化家具檔（furniture.json + image
 | `engine/array.ts` | 批次排列與階梯（STAGE 4.4c）：`arrayOffsets`、`buildArray`（每份以 `transformGroup` 驗證、放不下的逐份回報）；純函式 |
 | `ui/BuildTools.tsx` | 批次排列列（排列 / 階梯、預覽、放不下的原因）與高度篩選列；吸管在 `Studio.eyedrop` |
 | `ui/photos/shot.ts` | PHOTO STUDIO 拍照計畫（STAGE 4.5）：取景框與拍照共用同一份 `planShot`；`takeShot` 重畫房間再合成樣式 |
+| `ui/WorldBackup.tsx` | 備份與資料面板（STAGE 4.6）：儲存空間與清理、三種匯出、還原預覽與合併 / 選擇 / 取代 |
 | `ui/PhotoMode.tsx`、`ui/photos/PhotoAlbum.tsx` | 拍照列、取景框、結果頁；相簿（佔用空間、搜尋、批次刪除、封面）。`docs/PHOTO_STUDIO.md` |
 | `ui/blueprints/*` | 藍圖工具列（工作室 `tool.kind === 'blueprint'`）、存成藍圖面板、藍圖收藏庫與詳細頁、測試房間編輯（sandbox，`sandboxControl.actions`） |
 

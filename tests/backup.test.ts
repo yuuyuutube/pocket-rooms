@@ -5,7 +5,7 @@ import { roomsRepo, furnitureRepo, collectionsRepo, draftsRepo } from '../src/da
 import { FurnitureCatalog } from '../src/data/catalog';
 import { sampleRoom } from '../src/content/rooms/seed';
 import {
-  BACKUP_FORMAT_VERSION, buildBackup, parseBackup, readWorld, restoreReplace, RestoreError, type KnownContent, type WorldSnapshot,
+  BACKUP_FORMAT_VERSION, WHOLE_FORMAT_VERSION, buildBackup, parseBackup, readWorld, restoreReplace, RestoreError, type KnownContent, type WorldSnapshot,
 } from '../src/data/backup';
 import { unzip, zipStore } from '../src/lab/zip';
 import { checkFurnitureDefinition } from '../src/model/furnitureSchema';
@@ -99,7 +99,7 @@ describe('world backup', () => {
   it('round-trips the whole world (full mode)', async () => {
     const before = await readWorld();
     const { zip, manifest } = await buildBackup(before);
-    expect(manifest.formatVersion).toBe(BACKUP_FORMAT_VERSION);
+    expect(manifest.formatVersion).toBe(WHOLE_FORMAT_VERSION);
     expect(manifest.counts).toMatchObject({ rooms: 3, furniture: 1, collections: 1, drafts: 1, assets: 3, kv: 3 });
     expect(manifest.dependencies.furniture).toContain('mfr-bed');
     expect(manifest.dependencies.furniture).not.toContain('user.legacy-chair');

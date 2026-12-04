@@ -22,14 +22,20 @@ import { sanitizeCollection } from '../model/collection';
 import { sanitizeRoom } from '../model/validate';
 import { checkCustomMaterial, checkFurnitureDefinition, ID_PATTERN } from '../model/furnitureSchema';
 import { GAME_VERSION } from '../version';
+import { selectWorld, type WorldSelection } from './worldMerge';
 
 export const BACKUP_KIND = 'pocket-rooms/world-backup';
-export const BACKUP_FORMAT_VERSION = 1;
+/** Newest format this game reads. Full and light backups are written as 1 (older games read
+ * them); selective backups are 2, so a game without merge restore refuses them instead of
+ * replacing a whole world with a part of one. */
+export const BACKUP_FORMAT_VERSION = 2;
+export const WHOLE_FORMAT_VERSION = 1;
 export const BACKUP_ZIP_LIMITS = { entries: 50000, totalBytes: 1024 * 1024 * 1024 };
 const MAX_KV_BYTES = 4 * 1024 * 1024;
 const ASSET_EXT: Record<string, string> = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' };
 
 type Rec = Record<string, unknown>;
+export type BackupMode = 'full' | 'light' | 'selective';
 export interface AssetEntry { id: string; type: string; createdAt: number; bytes: Uint8Array }
 /** Plain copy of a world, independent of IndexedDB (Blobs already read). */
 export interface WorldSnapshot {
@@ -49,8 +55,10 @@ export interface BackupManifest {
   dbVersion: number;
   schema: { room: number; furniture: number };
   createdAt: string;
-  mode: 'full' | 'light';
+  mode: BackupMode;
   counts: BackupCounts;
+  /** What this backup holds besides records (STAGE 4.6; absent in older backups = everything). */
+  included?: { photos: boolean; settings: boolean; thumbnails: boolean; unusedImages: boolean; drafts: boolean };
   /** Ids rooms use that this backup does not contain (built into the game). */
   dependencies: { furniture: string[]; materials: string[]; exteriors: string[] };
   assets: Array<{ id: string; type: string; createdAt: number }>;
@@ -170,19 +178,33 @@ function dependencies(w: WorldSnapshot) {
   return { furniture: [...furniture].sort(), materials: [...materials].sort(), exteriors: [...exteriors].sort() };
 }
 
+/** The part of `world` a backup mode writes, and what it leaves out. */
+export function backupContent(world: WorldSnapshot, mode: BackupMode, selection?: WorldSelection): { world: WorldSnapshot; included: NonNullable<BackupManifest['included']> } {
+  if (mode === 'full') return { world, included: { photos: true, settings: true, thumbnails: true, unusedImages: true, drafts: true } };
+  if (mode === 'light') {
+    // what rebuilds the world: no album photos, automatic thumbnails or unreferenced images
+    const records = { ...world.records, photos: [] };
+    const kv = world.kv.filter(([k]) => !k.startsWith('thumb:'));
+    const used = referencedAssets({ records, kv }, world.assets.map((a) => a.id));
+    return { world: { records, kv, assets: world.assets.filter((a) => used.has(a.id)) }, included: { photos: false, settings: true, thumbnails: false, unusedImages: false, drafts: true } };
+  }
+  const sel = selection ?? { rooms: [], collections: [], blueprints: [], photos: false, settings: false };
+  const part = selectWorld(world, sel, world.assets.map((a) => a.id));
+  return {
+    world: { records: part.records, kv: part.kv, assets: world.assets.filter((a) => part.assetIds.has(a.id)) },
+    included: { photos: sel.photos, settings: sel.settings, thumbnails: true, unusedImages: false, drafts: false },
+  };
+}
+
 /**
- * Builds the backup ZIP. `full` keeps everything verbatim; `light` leaves out automatic
- * room thumbnails and images nothing refers to.
+ * Builds the backup ZIP. `full` keeps everything verbatim; `light` leaves out album photos,
+ * automatic room thumbnails and images nothing refers to; `selective` holds the chosen rooms,
+ * series, blueprints, photos and settings with everything they depend on.
  */
-export async function buildBackup(world: WorldSnapshot, opts: { mode?: 'full' | 'light'; now?: Date } = {}): Promise<{ zip: Uint8Array; manifest: BackupManifest }> {
+export async function buildBackup(world: WorldSnapshot, opts: { mode?: BackupMode; selection?: WorldSelection; now?: Date } = {}): Promise<{ zip: Uint8Array; manifest: BackupManifest }> {
   const mode = opts.mode ?? 'full';
   const now = opts.now ?? new Date();
-  let w = world;
-  if (mode === 'light') {
-    const kv = world.kv.filter(([k]) => !k.startsWith('thumb:'));
-    const used = referencedAssets({ records: world.records, kv }, world.assets.map((a) => a.id));
-    w = { records: world.records, kv, assets: world.assets.filter((a) => used.has(a.id)) };
-  }
+  const { world: w, included } = backupContent(world, mode, opts.selection);
   const entries: ZipEntry[] = [];
   for (const s of RECORD_STORES) entries.push({ path: `data/${s}.json`, data: enc.encode(JSON.stringify(w.records[s])) });
   entries.push({ path: 'data/kv.json', data: enc.encode(JSON.stringify(w.kv)) });
@@ -197,7 +219,7 @@ export async function buildBackup(world: WorldSnapshot, opts: { mode?: 'full' | 
   for (const e of entries) files[e.path] = { size: e.data.length, sha256: await sha256(e.data) };
   const manifest: BackupManifest = {
     kind: BACKUP_KIND,
-    formatVersion: BACKUP_FORMAT_VERSION,
+    formatVersion: mode === 'selective' ? BACKUP_FORMAT_VERSION : WHOLE_FORMAT_VERSION,
     backupId: `bk-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     gameVersion: GAME_VERSION,
     dbVersion: DB_VERSION,
@@ -205,6 +227,7 @@ export async function buildBackup(world: WorldSnapshot, opts: { mode?: 'full' | 
     createdAt: now.toISOString(),
     mode,
     counts: { ...countWorld(w), assets: assets.length },
+    included,
     dependencies: dependencies(w),
     assets,
     files,
@@ -213,17 +236,18 @@ export async function buildBackup(world: WorldSnapshot, opts: { mode?: 'full' | 
   return { zip, manifest };
 }
 
-export function backupFileName(d = new Date()): string {
+export function backupFileName(d = new Date(), mode: BackupMode = 'full'): string {
   const p = (n: number) => String(n).padStart(2, '0');
-  return `pocket-rooms-world-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.zip`;
+  return `pocket-rooms-${mode === 'full' ? 'world' : mode === 'light' ? 'world-light' : 'part'}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.zip`;
 }
 
-/** Exports the current world and remembers when (the restore dialog uses it). */
-export async function exportWorld(mode: 'full' | 'light' = 'full'): Promise<{ blob: Blob; name: string; manifest: BackupManifest }> {
+/** Exports the current world and remembers when (restore dialog, backup reminder). */
+export async function exportWorld(mode: BackupMode = 'full', selection?: WorldSelection): Promise<{ blob: Blob; name: string; manifest: BackupManifest }> {
   const now = new Date();
-  const { zip, manifest } = await buildBackup(await readWorld(), { mode, now });
-  await kvSet('lastBackupAt', now.getTime());
-  return { blob: new Blob([zip as BlobPart], { type: 'application/zip' }), name: backupFileName(now), manifest };
+  const { zip, manifest } = await buildBackup(await readWorld(), { mode, selection, now });
+  if (mode !== 'selective') await kvSet('lastBackupAt', now.getTime());
+  if (mode === 'full') await kvSet('lastFullBackupAt', now.getTime());
+  return { blob: new Blob([zip as BlobPart], { type: 'application/zip' }), name: backupFileName(now, mode), manifest };
 }
 
 const ZERO: BackupCounts = { rooms: 0, snapshots: 0, furniture: 0, collections: 0, materials: 0, drafts: 0, blueprints: 0, photos: 0, kv: 0, assets: 0 };
@@ -384,15 +408,7 @@ export class RestoreError extends Error {}
  * or nothing changes. Callers should reload the page afterwards (nothing in memory is valid).
  */
 export async function restoreReplace(world: WorldSnapshot): Promise<void> {
-  const need = worldBytes(world);
-  try {
-    const est = await navigator.storage?.estimate?.();
-    if (est?.quota && est.usage !== undefined && est.quota - est.usage < need) {
-      throw new RestoreError('瀏覽器儲存空間不足，無法還原');
-    }
-  } catch (e) {
-    if (e instanceof RestoreError) throw e;
-  }
+  await checkSpace(worldBytes(world));
   // build every blob before the transaction starts (no awaits on foreign work inside it)
   const blobs = world.assets.map((a) => ({ id: a.id, blob: new Blob([a.bytes as BlobPart], { type: a.type }), type: a.type, createdAt: a.createdAt }));
   const d = await db();
@@ -414,4 +430,44 @@ export async function restoreReplace(world: WorldSnapshot): Promise<void> {
     throw new RestoreError(`還原失敗，目前的世界沒有變更（${(e as Error).message}）`);
   }
   for (const a of world.assets) release(a.id);
+}
+
+/** A part of a world (selective backup) must never replace a whole one. */
+export function canReplace(p: BackupPreview): boolean {
+  return !!p.world && p.manifest?.mode !== 'selective';
+}
+
+async function checkSpace(need: number) {
+  try {
+    const est = await navigator.storage?.estimate?.();
+    if (est?.quota && est.usage !== undefined && est.quota - est.usage < need) throw new RestoreError('瀏覽器儲存空間不足，無法還原');
+  } catch (e) {
+    if (e instanceof RestoreError) throw e;
+  }
+}
+
+/**
+ * Adds records, settings and images (a `mergeWorlds` result) in ONE transaction. Nothing is
+ * cleared or replaced: a record or image id that exists by now (another tab) aborts the whole
+ * write, so a failure leaves the current world exactly as it was.
+ */
+export async function restoreMerge(add: WorldSnapshot): Promise<void> {
+  await checkSpace(worldBytes(add));
+  const blobs = add.assets.map((a) => ({ id: a.id, blob: new Blob([a.bytes as BlobPart], { type: a.type }), type: a.type, createdAt: a.createdAt }));
+  const d = await db();
+  const tx = d.transaction([...ALL_STORES], 'readwrite');
+  const done = tx.done;
+  done.catch(() => {});
+  const writes: Array<Promise<unknown>> = [];
+  const w = (p: Promise<unknown>) => { p.catch(() => {}); writes.push(p); };
+  try {
+    for (const st of RECORD_STORES) for (const r of add.records[st]) w(tx.objectStore(st).add(r as never));
+    for (const a of blobs) w(tx.objectStore('assets').add(a));
+    for (const [k, v] of add.kv) w(tx.objectStore('kv').put(v, k));
+    await Promise.all(writes);
+    await done;
+  } catch (e) {
+    try { tx.abort(); } catch { /* already finished */ }
+    throw new RestoreError(`合併失敗，目前的世界沒有變更（${(e as Error).message}）`);
+  }
 }
