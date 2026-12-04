@@ -127,9 +127,10 @@ public/packs/little-workshop/  範例結構化家具檔（furniture.json + image
 
 ## 效能設計
 
-- 貼圖以 key 共用；`TextureStore.prune()` 已提供釋放閒置貼圖的接口（目前家具數量少尚未啟用排程）。
-- 收藏欄縮圖是快取的 SVG data URL，`<img>` 由瀏覽器延遲解碼；家具數量變多時可換成虛擬列表（見 ROADMAP）。
-- 深度排序先以螢幕矩形過濾再做比較，400 件測試 < 數十毫秒（tests/engine.test.ts）。
+- 貼圖以 key 共用；切換房間後 `scene.releaseUnused()` 以 `TextureStore.prune()` 釋放閒置 20 秒以上、目前房間沒用到的貼圖（STAGE 4.7）。
+- 長清單（收藏欄、收藏圖鑑、藍圖收藏庫）用 `ui/progressive.ts` 漸進顯示：先畫一批，捲到接近尾端再多畫；家具格子以 `memo` 包住，studio 更新不會重畫上千個格子。
+- 深度排序以螢幕矩形的格子取得候選配對、就緒佇列用最小堆積（STAGE 4.7）：1152 塊的房間完整重畫約 3 ms（tests/depthsort.test.ts 與舊的全配對版本比對順序完全相同）。
+- 實測數字、測試環境與已知限制見 [PERFORMANCE.md](PERFORMANCE.md)。
 - 非同步貼圖完成只觸發「每 frame 一次」的重畫（避免回呼爆量）。
 - 動效影格按定義、版本、配色、方向、解析度與 frame 共用快取；Pixi ticker 換貼圖，不以每一影格重新 render 介面或執行 BSP。四類家具使用 4–8 張影格，外景雲 / 星獨立 Graphics 層約 12.5 fps 更新。
 - 動效尊重 `prefers-reduced-motion`，背景分頁停止計時。拍照以可巢狀、可重複釋放的 `freezeMotion()` 固定時間，載入同一影格的高解析貼圖；成功或失敗都恢復動效、相機、外景與編輯輔助。

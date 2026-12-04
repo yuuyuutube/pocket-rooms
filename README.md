@@ -23,7 +23,11 @@ npm run build      # 型別檢查 + 產出 dist/（可放任何靜態主機，�
 
 家具採用適合二頭身角色的比例、無描邊色塊與固定明暗分面。2026-12-02 已更新桌椅、沙發、床具與全套家具上色；角色人偶僅存在於美術檢視頁。完整尺度與製作規則見 [家具美術規範](docs/FURNITURE_ART_GUIDELINE.md)。
 
-## 目前可以做什麼（STAGE 0–3、空間建造、BLOCK STUDIO 第一部分）
+## 狀態
+
+STAGE 0–4 完成（MY WORLD：房間收藏、家具收藏、家具包、藍圖、PHOTO STUDIO、世界備份）。v1.0 驗收結果見 [docs/ACCEPTANCE_V1.md](docs/ACCEPTANCE_V1.md)，長期使用規模（1000+ 家具、50+ 房間、數百藍圖）的實測與已知限制見 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)，發行說明草稿見 [docs/RELEASE_NOTES_v1.0.md](docs/RELEASE_NOTES_v1.0.md)。
+
+## 目前可以做什麼（STAGE 0–4、空間建造、BLOCK STUDIO 第一部分）
 
 - 第一次開啟會建立四個房間：布置好的「我的房間」、可自由布置的「空房間」、美術基準用的「尺寸參考」，以及自由三維建造範例「空中積木實驗室」。
 - 第一次進站會跑一次導覽：逐一聚焦真實的介面並說明；右下縮放列的問號可以再看一次。

@@ -131,6 +131,7 @@ UsageLimit = { scope: 'furniture' | 'room' | 'world' | 'functionType'; max: numb
 - 不得把功能做成強迫經營、每日任務或照顧義務；世界管理類必要功能永遠保留一般 UI 入口，移除家具不會造成操作死鎖。
 - 觸發的接點已預留：`studio/functions.ts` 的 `FunctionHost` 介面與 `Studio.functionHost`。欣賞模式點一下有 `functions` 的家具時呼叫 `functionHost.activate(...)`；編輯模式點一下永遠是選取。目前沒有註冊任何功能，所以功能性家具的行為和一般家具完全相同。
 - 工坊、匯入、匯出會原樣保留 `abilities`、`functions`、`limits`（不提供編輯介面，見 FURNITURE_LAB §10）。
+- STAGE 4.7 確認：家具包、房間複製（`functionState` / `customState` 內的實例 id 會重新對應）、藍圖（`customState`）、世界備份與合併、家具版本更新都保留這些欄位。尚未有「功能槽位」欄位，也沒有任何地方檢查 `limits`；見 ROADMAP STAGE 5.2 第 9、10 點。
 
 ## FurnitureInstance（房間中的家具個體）
 

@@ -182,3 +182,24 @@ assets/<id>.<png|webp|jpg>   每張圖片一次
 - 也清掉已刪除房間的自動縮圖（`thumb:<不存在的房間>`）。
 - 先顯示數量與大小並確認；清理前先存檔。
 - 刪除在一個 transaction 裡，**在交易內重新讀取所有引用**再刪，期間有新存的東西也不會被刪。
+
+## v1.0 驗收（STAGE 4.7）
+
+結果見 [ACCEPTANCE_V1.md](ACCEPTANCE_V1.md) §17.6：70 MB、1100 件家具、4664 張圖片的測試世界完整備份後，在另一個全新的測試世界還原，重新整理後每一筆紀錄、每一張圖片（SHA-256）、每一個設定都相同；重複匯入、合併、損壞檔案、容量不足、寫入中途失敗都照設計處理。
+
+重做一次（只用測試世界，Cache Storage 只用來在兩個測試世界之間傳檔案）：
+
+```js
+// 世界 A：http://localhost:5188/?world=<有內容的測試世界>
+const a = await import('/src/dev/acceptance.ts');
+await a.enrichForBackup(window.__studio);  // 快照、封存但仍在房間的家具、最愛、草稿、照片封面
+await a.stashFullBackup();                 // 完整備份 + 指紋
+// 世界 B：http://localhost:5188/?world=<全新的名稱>
+const b = await import('/src/dev/acceptance.ts');
+await b.restoreStashed(window.__studio);   // 與 UI 相同：先存檔、凍結自動儲存、取代、重新整理
+// 重新整理後
+(await (await import('/src/dev/acceptance.ts')).compareWithStash()).same  // true
+```
+
+注意：用程式直接呼叫 `restoreReplace` 而沒有先 `studio.freeze()`，畫面上開著的房間會在重新整理前被自動儲存寫回去；UI 的還原流程會先凍結，所以不會發生。
+
