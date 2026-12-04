@@ -15,7 +15,7 @@ const catalog = new FurnitureCatalog();
 
 function studioWith(room = complexRoom(), choose?: string) {
   (globalThis as { window?: unknown }).window ??= globalThis;
-  const scene = { update() {}, fit() {}, pickAll: () => [], pick: () => undefined, instanceClientRect: () => undefined };
+  const scene = { update() {}, fit() {}, releaseUnused() {}, pickAll: () => [], pick: () => undefined, instanceClientRect: () => undefined };
   const toasts: string[] = [];
   const ui = { confirm: async () => true, toast: (m: string) => toasts.push(m), ...(choose ? { choose: async () => choose } : {}) };
   return { studio: new Studio(catalog, scene as never, ui, room), toasts };

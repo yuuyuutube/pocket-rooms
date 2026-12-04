@@ -1452,3 +1452,6 @@ div.pack-detail .tbtn { display: inline-flex; align-items: center; gap: 4px; hei
   .restore-facts .is-date { grid-column: 1 / -1; }
 }
 .data-card > .seg { align-self: flex-start; }
+
+/* ---------------------------------------------------------- STAGE 4.7 progressive lists */
+.list-sentinel { display: block; width: 1px; min-height: 1px; pointer-events: none; }

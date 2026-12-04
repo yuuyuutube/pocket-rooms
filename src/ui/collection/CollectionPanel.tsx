@@ -17,6 +17,7 @@ import { CATEGORY_ORDER, CollectionTile, FURNITURE_CATEGORY_ICON } from './share
 import { FurnitureSheet } from './FurnitureSheet';
 import { SeriesGrid, SeriesPage } from './SeriesViews';
 import { kvGet, kvSet } from '../../data/db';
+import { useProgressive } from '../progressive';
 
 type View = 'furniture' | 'series';
 type Tab = 'all' | 'fav' | 'recent' | 'new' | 'builtin' | 'custom' | 'archived' | `cat:${CategoryId}`;
@@ -99,6 +100,7 @@ export function CollectionPanel({ onClose, onOpenLab }: { onClose: () => void; o
     else if (sort === 'added') list = [...list].sort((a, b) => added(b) - added(a));
     return list;
   }, [tab, query, traits, tagFilter, sort, s.favorites, s.recents, tick]);
+  const { limit: listLimit, sentinel: listSentinel, more: moreTiles } = useProgressive(shown.length, `${tab}|${query ?? ''}|${traits.join()}|${tagFilter ?? ''}|${sort}`);
 
   const place = (def: FurnitureDefinition, variant?: string) => {
     onClose();
@@ -209,7 +211,7 @@ export function CollectionPanel({ onClose, onOpenLab }: { onClose: () => void; o
             )}
           </div>
           <div class="coll-grid">
-            {shown.map((d) => (
+            {shown.slice(0, listLimit).map((d) => (
               <CollectionTile
                 key={d.id}
                 def={d}
@@ -219,6 +221,7 @@ export function CollectionPanel({ onClose, onOpenLab }: { onClose: () => void; o
                 onFavorite={() => studio.toggleFavorite(d.id)}
               />
             ))}
+            {moreTiles && <span ref={listSentinel} class="list-sentinel" aria-hidden="true" />}
             {!shown.length && (
               <div class="world-empty" aria-label="沒有家具">
                 <Icon path={query || traits.length || tagFilter ? I.mdiMagnify : tab === 'fav' ? I.mdiHeartOutline : tab === 'archived' ? I.mdiArchiveOutline : I.mdiSofaOutline} size={48} />

@@ -10,6 +10,8 @@ import { floorList, wallList, type FloorMaterial, type WallMaterial } from '../a
 import { useStudio } from './hooks';
 import { Icon, IconButton } from './components/controls';
 import { materialThumb, useFurnitureThumb } from './thumbs';
+import { useProgressive } from './progressive';
+import { memo } from 'preact/compat';
 import * as I from './icons';
 import type { FloorBrush, Studio } from '../studio/studio';
 import { EXTERIORS, type ExteriorDefinition } from '../content/exteriors';
@@ -96,6 +98,7 @@ export function Inventory({ open, onToggle, onCollection }: { open: boolean; onT
   }, [tab, series, query, searching, s.recents, s.favorites, defs]);
 
   const tool = s.tool;
+  const { limit, sentinel, more } = useProgressive(items.furniture.length, `${tab}|${series ?? ''}|${searching ? query : ''}`);
   const empty = !items.furniture.length && !items.floors?.length && !items.walls?.length && !items.exteriors?.length && tab !== 'exterior' && !(tab === 'blueprints' && !searching);
   const emptyIcon = searching ? I.mdiMagnify : TABS.find((t) => t.id === tab)?.icon ?? I.mdiViewGridOutline;
 
@@ -172,7 +175,7 @@ export function Inventory({ open, onToggle, onCollection }: { open: boolean; onT
                 <Icon path={emptyIcon} size={40} />
               </div>
             )}
-            {items.furniture.map((d) => (
+            {items.furniture.slice(0, limit).map((d) => (
               <FurnitureTile
                 key={d.id}
                 def={d}
@@ -182,6 +185,7 @@ export function Inventory({ open, onToggle, onCollection }: { open: boolean; onT
                 fav={s.favorites.includes(d.id)}
               />
             ))}
+            {more && <span ref={sentinel} class="list-sentinel" aria-hidden="true" />}
             {items.floors?.map((m) => (
               <MaterialTile
                 key={m.id}
@@ -219,17 +223,19 @@ function BlueprintTiles({ studio }: { studio: Studio }) {
   const live = [...mine.filter((b) => !b.archived), ...samples];
   const list = [...live.filter((b) => b.favorite), ...live.filter((b) => !b.favorite)];
   const active = s.tool.kind === 'blueprint' ? s.tool.id : undefined;
+  const { limit, sentinel, more } = useProgressive(list.length, 'blueprints', 48);
   return (
     <>
       <button type="button" class="tile bp-lib-tile" aria-label="藍圖庫" data-tip="藍圖庫" onClick={() => blueprintLibrary.open()}>
         <Icon path={I.mdiBookshelf} size={30} />
       </button>
-      {list.map((b) => (
+      {list.slice(0, limit).map((b) => (
         <button type="button" key={b.id} class={`tile bp-tile ${active === b.id ? 'is-active' : ''}`} aria-label={b.name} data-tip={b.name} onClick={() => studio.startBlueprint(b)}>
           <BlueprintCover bp={b} catalog={studio.catalog} />
           {b.favorite && <span class="tile-kind" aria-hidden="true"><Icon path={I.mdiHeart} size={13} /></span>}
         </button>
       ))}
+      {more && <span ref={sentinel} class="list-sentinel" aria-hidden="true" />}
     </>
   );
 }
@@ -265,7 +271,8 @@ function capture(el: Element, id: number) {
   }
 }
 
-function FurnitureTile({ def, studio, inventory, active, fav }: { def: FurnitureDefinition; studio: Studio; inventory: { current: HTMLDivElement | null }; active: boolean; fav: boolean }) {
+/** Memoized: a state change (save status, a drag step) does not re-render every tile. */
+const FurnitureTile = memo(function FurnitureTile({ def, studio, inventory, active, fav }: { def: FurnitureDefinition; studio: Studio; inventory: { current: HTMLDivElement | null }; active: boolean; fav: boolean }) {
   const g = useRef<{ id: number; x: number; y: number; dragging: boolean; suppressClick: boolean; before?: string } | null>(null);
   const src = useFurnitureThumb(def);
 
@@ -352,4 +359,4 @@ function FurnitureTile({ def, studio, inventory, active, fav }: { def: Furniture
       </span>
     </button>
   );
-}
+});

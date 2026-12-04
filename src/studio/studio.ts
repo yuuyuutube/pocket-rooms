@@ -1667,6 +1667,8 @@ export class Studio {
     this.set({ room, selection: null, group: [], stack: [], tool: { kind: 'select' }, canUndo: false, canRedo: false, save: 'saved' });
     this.restoreView();
     void prefs.setLastRoom(room.id);
+    // the previous room's textures are no longer drawn (after this room's first draw)
+    setTimeout(() => this.scene.releaseUnused(), 0);
   }
 
   /** Records that the open room was used now (MY WORLD "recently used"). */

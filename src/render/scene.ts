@@ -93,6 +93,16 @@ export class RoomScene {
   private motionLocks = 0;
   private reducedMotion = false;
 
+  /**
+   * Frees furniture textures the shown room does not use (STAGE 4.7, after a room switch).
+   * Textures used in the last `idleMs` stay, so switching back and forth stays instant.
+   */
+  releaseUnused(idleMs = 20000) {
+    const keep = new Set<string>();
+    for (const v of this.views.values()) if (v.key) keep.add(v.key);
+    this.textures.prune(idleMs, keep);
+  }
+
   /** Coalesces async re-render requests (texture arrivals) into one per frame. */
   private requestRender() {
     if (this.renderQueued) return;

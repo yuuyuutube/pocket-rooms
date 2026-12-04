@@ -73,7 +73,7 @@ describe('room exteriors', () => {
   it('supports selection, no-op selection, undo/redo, removal and room switching', () => {
     vi.useFakeTimers();
     (globalThis as { window?: unknown }).window ??= globalThis;
-    const scene = { update() {}, fit() {} };
+    const scene = { update() {}, fit() {}, releaseUnused() {} };
     const initial = createRoom('first');
     const studio = new Studio(catalog, scene as never, { confirm: async () => true, toast() {} }, initial);
     studio.setExterior('snow-pines');

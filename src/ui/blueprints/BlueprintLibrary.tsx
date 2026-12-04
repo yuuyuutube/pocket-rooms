@@ -21,6 +21,7 @@ import type { Studio } from '../../studio/studio';
 import { BlueprintCover, BP_CATEGORY_ICON, sizeText, storeCover, useBlueprints } from './common';
 import { CategoryPicker, TagEditor } from './fields';
 import { editBlueprint } from './edit';
+import { useProgressive } from '../progressive';
 import * as I from '../icons';
 
 type Filter = 'all' | 'fav' | 'samples' | 'archived' | `cat:${BlueprintCategory}`;
@@ -65,6 +66,8 @@ export function BlueprintLibrary({ focus, onClose }: { focus?: string; onClose: 
     if (q) list = list.filter((b) => `${b.name} ${b.tags.join(' ')} ${categoryName(b.category)} ${b.description ?? ''}`.toLowerCase().includes(q));
     return list;
   }, [mine, samples, filter, query]);
+  // Covers without a stored image are rendered on demand, so build them a screenful at a time.
+  const { limit, sentinel, more } = useProgressive(shown.length, `${filter}|${query ?? ''}`, 48);
 
   const place = (bp: Blueprint) => {
     if (studio.state.photo) studio.setPhoto(false);
@@ -110,9 +113,10 @@ export function BlueprintLibrary({ focus, onClose }: { focus?: string; onClose: 
       </div>
 
       <div class="world-grid">
-        {shown.map((b) => (
+        {shown.slice(0, limit).map((b) => (
           <BlueprintCard key={b.id} bp={b} studio={studio} placing={placing === b.id} onPlace={() => place(b)} onMore={() => setSheet(b.id)} onFavorite={() => void favorite(b)} />
         ))}
+        {more && <span ref={sentinel} class="list-sentinel" aria-hidden="true" />}
         {ready && !shown.length && (
           <div class="world-empty" aria-label="沒有藍圖">
             <Icon path={filter === 'fav' ? I.mdiHeartOutline : filter === 'archived' ? I.mdiArchiveOutline : I.mdiLayersTripleOutline} size={48} />
