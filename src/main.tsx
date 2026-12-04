@@ -3,6 +3,7 @@ import './ui/styles/app.css';
 import './ui/styles/lab.css';
 import { FurnitureCatalog } from './data/catalog';
 import { prefs, roomsRepo } from './data/repo';
+import { installSkyRetreats } from './data/skyRetreatSeeds';
 import { seedRooms, emptyRoom, LATER_SEEDS } from './content/rooms/seed';
 import { RoomScene } from './render/scene';
 import { Studio } from './studio/studio';
@@ -28,6 +29,7 @@ async function loadInitialRoom(): Promise<{ room: RoomData; persistent: boolean 
       const top = Math.max(level, ...LATER_SEEDS.map((x) => x.level));
       if (top !== level) await prefs.setSeedLevel(top);
     }
+    await installSkyRetreats();
     const last = await prefs.lastRoom();
     const room = (last && (await roomsRepo.get(last))) || (await roomsRepo.get((await roomsRepo.list())[0].id));
     if (!room) throw new Error('no room');

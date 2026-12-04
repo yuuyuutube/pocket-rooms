@@ -7,7 +7,7 @@ export function sheepNewYearRoom(){
   room.floorData.tiles.fill('wood-light');
   room.wallData.left.wallpaper='cream-stripe';
   room.wallData.right.wallpaper='wood-panel';
-  room.environmentSettings={background:'#f0e8db'};
+  room.environmentSettings={background:'#f0e8db',exterior:'new-year-shrine'};
   const items:FurnitureInstance[]=[];
   const add=(id:string,x:number,y:number,rotation:Rotation=0)=>{
     const inst:FurnitureInstance={instanceId:newId('fi'),furnitureId:id,rotation,position:{x,y,z:0}};

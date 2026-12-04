@@ -17,10 +17,12 @@ import type { RoomData } from '../../model/types';
 import { christmasRoom, sampleRoom, skyLabRoom, emptyRoom } from '../../content/rooms/seed';
 import { snowviewRoom } from '../../content/rooms/snowview';
 import { sheepNewYearRoom } from '../../content/rooms/sheepNewYear';
+import { SKY_RETREATS } from '../../content/rooms/skyRetreats';
 import { SizeGlyph, categoryIcon } from './common';
 
 interface Template { id: string; make: () => RoomData; icon?: string }
 const TEMPLATES: Template[] = [
+  ...SKY_RETREATS.map(({id,make})=>({id,make,icon:I.mdiCubeOutline})),
   { id: 'tpl-my-room', make: sampleRoom, icon: I.mdiSofaOutline },
   { id: 'tpl-christmas', make: christmasRoom, icon: I.mdiPineTree },
   { id: 'tpl-snowview', make: snowviewRoom, icon: I.mdiSnowflake },

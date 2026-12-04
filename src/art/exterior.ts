@@ -12,6 +12,7 @@ import type { RoomData } from '../model/types';
 import { mix } from './color';
 import { sceneryArt, type SceneryArt, type SceneryKind, type SceneryPalette } from './scenery';
 import { paintArt } from './svgPaint';
+import { isSeasonalExterior, seasonalMotion, renderSeasonalExterior, type ExteriorMotionShape } from './exteriors/seasonal';
 
 type RoomShape = Pick<RoomData, 'size' | 'wallData' | 'environmentSettings'>;
 
@@ -31,10 +32,11 @@ export function exteriorBounds(room: RoomShape) {
   };
 }
 
-export function exteriorSky(room: RoomShape, timeMs = 0) {
+export function exteriorSky(room: RoomShape, timeMs = 0): ExteriorMotionShape[] {
   const def = exteriorById(room.environmentSettings.exterior);
   if (!def) return [];
   const b = exteriorBounds(room), width = b.right - b.left;
+  if (isSeasonalExterior(def.id)) return seasonalMotion(room, b, timeMs);
   const shapes: Array<{ x: number; y: number; rx: number; ry: number; color: string; alpha: number }> = [];
   if (def.id === 'aurora-night') {
     for (let i = 0; i < 38; i++) {
@@ -65,6 +67,7 @@ export function renderExterior(room: RoomShape, resolution = 1, includeMotion = 
   const def = exteriorById(room.environmentSettings.exterior);
   if (!def) return undefined;
   const b = exteriorBounds(room), width = b.right - b.left, height = b.bottom - b.top;
+  if (isSeasonalExterior(def.id)) return renderSeasonalExterior(room, b, resolution, includeMotion);
   const res = Math.min(resolution, 4096 / width, 4096 / height);
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(width * res); canvas.height = Math.ceil(height * res);
