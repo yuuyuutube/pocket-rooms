@@ -996,7 +996,10 @@ export class Studio {
       const ok = await this.ui.confirm({ message: `連同上方的 ${ids.length - 1} 件物品一起移除？`, ok: '一起移除', danger: true });
       if (!ok) return;
     }
-    this.commit(removeInstances(room, [r.inst.instanceId]), { keepSelection: false });
+    // the room as it is now (not as it was when the question was asked); gone already: nothing to do
+    const now = this.state.room;
+    if (!now.furnitureInstances.some((i) => i.instanceId === r.inst.instanceId)) return;
+    this.commit(removeInstances(now, [r.inst.instanceId]), { keepSelection: false });
   }
 
   // ------------------------------------------------------------------ multi-selection (STAGE 4.4)
@@ -1323,7 +1326,10 @@ export class Studio {
     const all = closureOf(room, ids);
     const ok = await this.ui.confirm({ message: `收回選取的 ${all.size} 件家具？`, ok: '收回', danger: true });
     if (!ok) return;
-    this.commit(removeInstances(room, [...all]), { keepSelection: false });
+    const now = this.state.room;
+    const left = [...all].filter((id) => now.furnitureInstances.some((i) => i.instanceId === id));
+    if (!left.length) return;
+    this.commit(removeInstances(now, left), { keepSelection: false });
   }
 
   /** The player group shared by every selected item, if any. */

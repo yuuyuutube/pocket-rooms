@@ -16,6 +16,12 @@ import type { FurnitureDefinition, RoomData } from '../src/model/types';
 import type { Blueprint } from '../src/model/blueprint';
 import { captureBlueprint, placeBlueprint } from '../src/engine/blueprint';
 import { addInstances } from '../src/model/room';
+import { snowviewRoom } from '../src/content/rooms/snowview';
+import { sheepNewYearRoom } from '../src/content/rooms/sheepNewYear';
+import { christmasRoom } from '../src/content/rooms/seed';
+import { floorList, wallList } from '../src/art/materials';
+import { resolveRoom } from '../src/engine/resolve';
+import { roomShape, validatePlacement } from '../src/engine/placement';
 
 const te = new TextEncoder();
 const json = (path: string, v: unknown): PackFile => ({ path, data: te.encode(JSON.stringify(v)) });
@@ -71,7 +77,8 @@ function roomWith(ids: string[], name = '示範房間'): RoomData {
   return r;
 }
 
-const BUILT_IN_MATERIALS = new Set([DEFAULT_FLOOR, DEFAULT_WALLPAPER]);
+/** Same rule as the import UI: every floor and wallpaper the game ships. */
+const BUILT_IN_MATERIALS = new Set([DEFAULT_FLOOR, DEFAULT_WALLPAPER, ...[...floorList(), ...wallList()].filter((m) => !('custom' in m)).map((m) => m.id)]);
 
 /** A test world: catalog + rooms in memory, everything else in (fake) IndexedDB. */
 async function world() {
@@ -380,3 +387,53 @@ describe('older pack versions', () => {
     expect([...defaultChoices(plan).items]).toEqual([1]);
   });
 });
+
+describe('real furniture series through a pack (STAGE 4.7 §15)', () => {
+  /** Layout without ids: what the player sees must be identical after the trip. */
+  const layout = (r: RoomData) => {
+    const byId = new Map(r.furnitureInstances.map((i) => [i.instanceId, i]));
+    return r.furnitureInstances.map((i) => [i.furnitureId, i.rotation, i.position.x, i.position.y, i.position.z, i.variant ?? '', i.parentInstanceId ? byId.get(i.parentInstanceId)?.furnitureId : '', i.surfaceId ?? ''].join('|')).sort();
+  };
+  const illegal = (r: RoomData, catalog: FurnitureCatalog) => {
+    const resolved = resolveRoom(r, catalog);
+    return [...resolved.values()].filter((x) => !validatePlacement(roomShape(r), resolved, x, new Set([x.inst.instanceId])).ok).map((x) => x.def.id);
+  };
+
+  it('Snowview Inn, Sheep New Year and Christmas rooms and a Snowview blueprint rebuild in a clean world', async () => {
+    const w = await world();
+    const rooms = [snowviewRoom(), sheepNewYearRoom(), christmasRoom()];
+    for (const r of rooms) expect(illegal(r, w.catalog)).toEqual([]);
+    // a blueprint of the Snowview tea corner: a carrier with what stands on it
+    const snow = rooms[0];
+    const parent = snow.furnitureInstances.find((i) => snow.furnitureInstances.some((c) => c.parentInstanceId === i.instanceId))!;
+    const ids = [parent.instanceId, ...snow.furnitureInstances.filter((c) => c.parentInstanceId === parent.instanceId).map((c) => c.instanceId)];
+    expect(ids.length).toBeGreaterThan(1);
+    const cap = captureBlueprint(snow, w.catalog, ids, { name: '雪見茶席', category: 'furniture-set', tags: [] });
+    if (!cap.ok) throw new Error(cap.reason);
+
+    const { zip, dependencies } = await exportPack({ packId: 'check.series', version: '1.0.0', name: '季節系列', furniture: [], materials: [], rooms, blueprints: [cap.blueprint] }, w.catalog);
+    expect(dependencies.furniture).toBe(0); // built-in series travel by reference, never as copies
+
+    await clearWorld();
+    const clean = await world();
+    const before = clean.customCount();
+    const { res } = await clean.install([{ path: 'series.zip', data: zip }]);
+    expect(res.failed).toEqual([]);
+    expect(clean.customCount()).toBe(before);
+    const rebuilt = [...clean.rooms.values()];
+    expect(rebuilt).toHaveLength(3);
+    for (const src of rooms) {
+      const got = rebuilt.find((r) => r.name === src.name)!;
+      expect(layout(got)).toEqual(layout(src));
+      expect(got.environmentSettings).toEqual(src.environmentSettings);
+      expect(illegal(got, clean.catalog)).toEqual([]);
+    }
+    const bp = res.blueprints[0];
+    const placed = placeBlueprint(bp, clean.catalog, createRoom('e', 8, 8), { x: 2, y: 2, z: 0 });
+    expect(placed.problems).toEqual([]);
+    expect(placed.ok).toBe(true);
+    expect(placed.ids).toHaveLength(ids.length);
+    expect(placed.room.furnitureInstances.filter((i) => i.parentInstanceId)).toHaveLength(ids.length - 1);
+  });
+});
+
